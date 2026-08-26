@@ -1,0 +1,91 @@
+{
+  "kind": "collectionType",
+  "collectionName": "lesson_items",
+  "info": {
+    "singularName": "lesson-item",
+    "pluralName": "lesson-items",
+    "displayName": "Lesson Item",
+    "description": "A PLACEMENT of a library file or an assessment into a lesson — not content itself. The content is platform-owned and reusable; editing it updates every placement."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "itemType": {
+      "type": "enumeration",
+      "enum": ["file", "assessment"],
+      "required": true
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "description": {
+      "type": "text"
+    },
+    "thumbnail": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": ["images"]
+    },
+    "assessmentMode": {
+      "type": "enumeration",
+      "enum": ["exam", "assignment"],
+      "default": "exam"
+    },
+    "submissionEndsAt": {
+      "type": "datetime"
+    },
+    "placementConfig": {
+      "type": "json"
+    },
+    "resultVisibility": {
+      "type": "json"
+    },
+    "freePreview": {
+      "type": "boolean",
+      "default": false,
+      "required": true
+    },
+    "isHidden": {
+      "type": "boolean",
+      "default": false,
+      "required": true
+    },
+    "scheduledDate": {
+      "type": "datetime"
+    },
+    "releasedAt": {
+      "type": "datetime"
+    },
+    "sortOrder": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "lesson": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::lesson.lesson",
+      "inversedBy": "items"
+    },
+    "course": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::course.course",
+      "inversedBy": "lessonItems"
+    },
+    "libraryFile": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::library-file.library-file",
+      "inversedBy": "placements"
+    },
+    "assessment": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::assessment.assessment",
+      "inversedBy": "placements"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+############################
+# Node / build artifacts
+############################
+node_modules/
+dist/
+build/
+.strapi/
+.cache/
+.tmp/
+*.tsbuildinfo
+
+############################
+# Env
+############################
+.env
+.env.*
+!.env.example
+
+############################
+# Logs & editor
+############################
+*.log
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+.idea/
+*.swp
+
+############################
+# Strapi uploads
+############################
+public/uploads/*
+!public/uploads/.gitkeep

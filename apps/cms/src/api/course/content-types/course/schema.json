@@ -1,0 +1,137 @@
+{
+  "kind": "collectionType",
+  "collectionName": "courses",
+  "info": {
+    "singularName": "course",
+    "pluralName": "courses",
+    "displayName": "Course",
+    "description": "The offering learners see and study. Owns its curriculum, roster and slug outright — there is no parent above it and no batch row below it: a batch IS a course."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "type": {
+      "type": "enumeration",
+      "enum": ["course", "batch"],
+      "default": "course",
+      "required": true
+    },
+    "name": {
+      "type": "string",
+      "required": true,
+      "minLength": 3,
+      "maxLength": 255
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "slug": {
+      "type": "uid",
+      "targetField": "name",
+      "required": true,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "richtext"
+    },
+    "cover": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": ["images"]
+    },
+    "subject": {
+      "type": "json",
+      "default": []
+    },
+    "level": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "topics": {
+      "type": "json",
+      "default": []
+    },
+    "learningOutcomes": {
+      "type": "json",
+      "default": []
+    },
+    "prerequisites": {
+      "type": "json",
+      "default": []
+    },
+    "maximumStudents": {
+      "type": "integer",
+      "min": 0
+    },
+    "enrolledStudentsCount": {
+      "type": "integer",
+      "default": 0,
+      "min": 0,
+      "required": true
+    },
+    "startDate": {
+      "type": "datetime"
+    },
+    "endDate": {
+      "type": "datetime"
+    },
+    "accessAfterEnd": {
+      "type": "boolean",
+      "default": true,
+      "required": true
+    },
+    "enrollmentStartDate": {
+      "type": "datetime"
+    },
+    "enrollmentEndDate": {
+      "type": "datetime"
+    },
+    "progressStyle": {
+      "type": "enumeration",
+      "enum": ["flexible", "sequential"],
+      "default": "flexible",
+      "required": true
+    },
+    "privacy": {
+      "type": "enumeration",
+      "enum": ["public", "private"],
+      "default": "private",
+      "required": true
+    },
+    "reviewsEnabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "archivedAt": {
+      "type": "datetime"
+    },
+    "lessons": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::lesson.lesson",
+      "mappedBy": "course"
+    },
+    "lessonItems": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::lesson-item.lesson-item",
+      "mappedBy": "course"
+    },
+    "staff": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::course-staff.course-staff",
+      "mappedBy": "course"
+    },
+    "enrollments": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::course-enrollment.course-enrollment",
+      "mappedBy": "course"
+    }
+  }
+}

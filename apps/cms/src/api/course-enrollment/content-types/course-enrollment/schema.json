@@ -1,0 +1,50 @@
+{
+  "kind": "collectionType",
+  "collectionName": "course_enrollments",
+  "info": {
+    "singularName": "course-enrollment",
+    "pluralName": "course-enrollments",
+    "displayName": "Course Enrollment",
+    "description": "The roster. At most one live enrollment per (user, course) — enforced by a partial unique index in database/migrations, because an app-level check cannot close the create-time race."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "userId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": ["pending", "active", "paused", "removed"],
+      "default": "active",
+      "required": true
+    },
+    "source": {
+      "type": "enumeration",
+      "enum": ["self_serve", "manual", "invitation"],
+      "default": "self_serve",
+      "required": true
+    },
+    "enrolledAt": {
+      "type": "datetime",
+      "required": true
+    },
+    "startedAt": {
+      "type": "datetime"
+    },
+    "courseDocumentId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "course": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::course.course",
+      "inversedBy": "enrollments"
+    }
+  }
+}

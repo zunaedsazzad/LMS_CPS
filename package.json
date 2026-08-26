@@ -1,0 +1,26 @@
+{
+  "name": "lms-cps",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Next.js + Strapi monorepo with Better Auth JWTs over Supabase Postgres",
+  "scripts": {
+    "setup": "npm run install:all && npm run auth:migrate",
+    "install:all": "npm --prefix apps/web install && npm --prefix apps/cms install",
+    "dev": "concurrently -n web,cms -c cyan,magenta \"npm run dev:web\" \"npm run dev:cms\"",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:cms": "npm --prefix apps/cms run develop",
+    "build": "npm --prefix apps/cms run build && npm --prefix apps/web run build",
+    "start:web": "npm --prefix apps/web run start",
+    "start:cms": "npm --prefix apps/cms run start",
+    "typecheck": "npm --prefix apps/web run typecheck && npm --prefix apps/cms run typecheck",
+    "lint": "npm --prefix apps/web run lint",
+    "auth:migrate": "npm --prefix apps/web run auth:migrate",
+    "set-role": "npm --prefix apps/web run set-role --"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=20.0.0 <=26.x.x"
+  }
+}

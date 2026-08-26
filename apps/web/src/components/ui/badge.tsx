@@ -1,0 +1,45 @@
+import { Slot } from "@radix-ui/react-slot";
+import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
+
+import { cn } from "@/lib/utils";
+
+export const badgeVariants = cva(
+  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/30 [&>svg]:pointer-events-none [&>svg]:size-3",
+  {
+    variants: {
+      variant: {
+        default: "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
+        secondary:
+          "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
+        destructive:
+          "border-transparent bg-destructive text-primary-foreground [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/30",
+        outline: "text-foreground [a&]:hover:bg-secondary [a&]:hover:text-secondary-foreground",
+        /*
+         * Status tones. Each is a literal class triple — Tailwind cannot see a
+         * composed string like `bg-status-${tone}-soft`, so the map must spell
+         * every variant out.
+         */
+        success:
+          "border-status-success-border bg-status-success-soft text-status-success-foreground",
+        warning:
+          "border-status-warning-border bg-status-warning-soft text-status-warning-foreground",
+        danger: "border-status-danger-border bg-status-danger-soft text-status-danger-foreground",
+        info: "border-status-info-border bg-status-info-soft text-status-info-foreground",
+        accent: "border-status-accent-border bg-status-accent-soft text-status-accent-foreground",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+);
+
+export interface BadgeProps
+  extends React.HTMLAttributes<HTMLSpanElement>,
+    VariantProps<typeof badgeVariants> {
+  asChild?: boolean;
+}
+
+export function Badge({ className, variant, asChild = false, ...props }: BadgeProps) {
+  const Comp = asChild ? Slot : "span";
+  return <Comp className={cn(badgeVariants({ variant }), className)} {...props} />;
+}

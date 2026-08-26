@@ -1,0 +1,147 @@
+"use client";
+
+import { Construction } from "lucide-react";
+import * as React from "react";
+
+import type { DashboardViewer } from "@/components/dashboard/dashboard-shell";
+import { CoursesPanel } from "@/components/dashboard/panels/courses-panel";
+import { LibraryPanel } from "@/components/dashboard/panels/library-panel";
+import { OverviewPanel } from "@/components/dashboard/panels/overview-panel";
+import { ProfilePanel } from "@/components/dashboard/panels/profile-panel";
+import { UsersPanel } from "@/components/dashboard/panels/users-panel";
+import type { MenuActionId, MenuItemId, MenuLeaf, PendingAction } from "@/lib/dashboard-menu";
+import { cn } from "@/lib/utils";
+
+interface PanelRouterProps {
+  className?: string;
+  viewer: DashboardViewer;
+  selectedItem: MenuLeaf | null;
+  selectedItemId: MenuItemId | null;
+  pendingAction: PendingAction | null;
+  onConsumeAction: (id: MenuActionId) => void;
+  onSelect: (id: MenuItemId) => void;
+}
+
+/**
+ * Panels that draw their own header. Everything else gets the sticky one below.
+ * A list panel's search row and column headings already say where you are;
+ * stacking a title strip on top of them wastes the first 60px of every screen.
+ */
+const SELF_HEADED = new Set<MenuItemId>([
+  "overview",
+  "manage-courses",
+  "batches",
+  "courses",
+  "contents",
+  "assessment-management",
+  "manage-users",
+  "manage-students",
+  "students-by-course",
+  "manage-instructors",
+]);
+
+export function PanelRouter({
+  className,
+  viewer,
+  selectedItem,
+  selectedItemId,
+  pendingAction,
+  onConsumeAction,
+  onSelect,
+}: PanelRouterProps) {
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+
+  // A new panel starts at the top. Without this it inherits the previous
+  // panel's scroll offset and opens halfway down its own list.
+  React.useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [selectedItemId]);
+
+  const showHeader = selectedItemId !== null && !SELF_HEADED.has(selectedItemId);
+
+  return (
+    <section className={cn("flex min-h-0 flex-col overflow-hidden bg-card", className)}>
+      {showHeader && selectedItem && (
+        <header className="sticky top-0 z-20 border-b border-border-strong bg-surface-panel/95 px-2.5 py-2 backdrop-blur md:px-3">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border-strong bg-secondary text-foreground">
+              <selectedItem.icon className="h-3.5 w-3.5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-xs font-semibold text-foreground sm:text-sm">
+                {selectedItem.label}
+              </h2>
+              <p className="line-clamp-1 text-[11px] leading-snug text-text-subtle sm:line-clamp-2 sm:text-xs">
+                {selectedItem.description}
+              </p>
+            </div>
+          </div>
+        </header>
+      )}
+
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overscroll-contain">
+        <Panel
+          viewer={viewer}
+          selectedItem={selectedItem}
+          selectedItemId={selectedItemId}
+          pendingAction={pendingAction}
+          onConsumeAction={onConsumeAction}
+          onSelect={onSelect}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Panel({
+  viewer,
+  selectedItem,
+  selectedItemId,
+  pendingAction,
+  onConsumeAction,
+  onSelect,
+}: Omit<PanelRouterProps, "className">) {
+  switch (selectedItemId) {
+    case "overview":
+      return <OverviewPanel viewer={viewer} onSelect={onSelect} />;
+
+    /*
+     * Three separate cases on purpose. They render the same component, but as
+     * distinct elements with distinct keys so switching between them MOUNTS a
+     * fresh panel: `type` and `scope` seed internal state (filters, page,
+     * sort) that a live prop change would not re-seed.
+     */
+    case "manage-courses":
+      return <CoursesPanel key="manage-courses" viewer={viewer} type="course" scope="managed" pendingAction={pendingAction} onConsumeAction={onConsumeAction} />;
+    case "batches":
+      return <CoursesPanel key="batches" viewer={viewer} type="batch" scope="managed" pendingAction={pendingAction} onConsumeAction={onConsumeAction} />;
+    case "courses":
+      // A learner's list spans both types deliberately: course-versus-batch is
+      // a staff filing decision and means nothing to the person studying it.
+      return <CoursesPanel key="my-courses" viewer={viewer} type={null} scope="enrolled" pendingAction={pendingAction} onConsumeAction={onConsumeAction} />;
+
+    case "contents":
+      return <LibraryPanel />;
+
+    case "manage-users":
+      return <UsersPanel viewerId={viewer.id} />;
+
+    case "profile":
+      return <ProfilePanel viewer={viewer} />;
+
+    default:
+      return (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Construction className="h-6 w-6" />
+          </span>
+          <h2 className="text-lg font-semibold text-foreground">
+            {selectedItem?.label ?? "Coming soon"}
+          </h2>
+          <p className="max-w-sm text-sm text-text-subtle">
+            {selectedItem?.description ?? "This section is not built yet."}
+          </p>
+        </div>
+      );
+  }
+}

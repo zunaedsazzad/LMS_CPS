@@ -1,0 +1,42 @@
+{
+  "kind": "collectionType",
+  "collectionName": "assessments",
+  "info": {
+    "singularName": "assessment",
+    "pluralName": "assessments",
+    "displayName": "Assessment",
+    "description": "A reusable set of questions. Exam-versus-assignment is a property of the PLACEMENT, not of this row — the same assessment can be an exam in one course and an assignment in another."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true,
+      "maxLength": 255
+    },
+    "description": {
+      "type": "text"
+    },
+    "createdByUserId": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "archivedAt": {
+      "type": "datetime"
+    },
+    "questions": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::assessment-question.assessment-question",
+      "mappedBy": "assessment"
+    },
+    "placements": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::lesson-item.lesson-item",
+      "mappedBy": "assessment"
+    }
+  }
+}

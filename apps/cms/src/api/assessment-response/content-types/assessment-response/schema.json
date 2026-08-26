@@ -1,0 +1,73 @@
+{
+  "kind": "collectionType",
+  "collectionName": "assessment_responses",
+  "info": {
+    "singularName": "assessment-response",
+    "pluralName": "assessment-responses",
+    "displayName": "Assessment Response",
+    "description": "One answer within one attempt. `questionId` points into the attempt's snapshot rather than at a live question row, so a later edit cannot orphan it."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "questionId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "questionType": {
+      "type": "enumeration",
+      "enum": ["mcq", "written", "file_upload"],
+      "required": true
+    },
+    "responseText": {
+      "type": "text"
+    },
+    "selectedOptionIds": {
+      "type": "json",
+      "default": []
+    },
+    "files": {
+      "type": "media",
+      "multiple": true,
+      "allowedTypes": ["images", "files"]
+    },
+    "gradeState": {
+      "type": "enumeration",
+      "enum": ["ungraded", "auto_graded", "manually_graded"],
+      "default": "ungraded",
+      "required": true
+    },
+    "isCorrect": {
+      "type": "boolean"
+    },
+    "pointsEarned": {
+      "type": "decimal"
+    },
+    "maxPoints": {
+      "type": "decimal",
+      "default": 0,
+      "required": true
+    },
+    "graderNote": {
+      "type": "text"
+    },
+    "gradedByUserId": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "gradedAt": {
+      "type": "datetime"
+    },
+    "answeredAt": {
+      "type": "datetime"
+    },
+    "attempt": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::assessment-attempt.assessment-attempt",
+      "inversedBy": "responses"
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "kind": "collectionType",
+  "collectionName": "assessment_questions",
+  "info": {
+    "singularName": "assessment-question",
+    "pluralName": "assessment-questions",
+    "displayName": "Assessment Question",
+    "description": "Authored inside one assessment, not reusable on its own. `scoringKey` is server-only and must never reach a taker — see the sanitizer in the assessment controller."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "questionType": {
+      "type": "enumeration",
+      "enum": ["mcq", "written", "file_upload"],
+      "required": true
+    },
+    "prompt": {
+      "type": "text",
+      "required": true
+    },
+    "options": {
+      "type": "json",
+      "default": []
+    },
+    "answerMode": {
+      "type": "enumeration",
+      "enum": ["single", "multiple"],
+      "default": "single"
+    },
+    "scoringKey": {
+      "type": "json",
+      "private": true
+    },
+    "feedback": {
+      "type": "text",
+      "private": true
+    },
+    "required": {
+      "type": "boolean",
+      "default": true,
+      "required": true
+    },
+    "graded": {
+      "type": "boolean",
+      "default": true,
+      "required": true
+    },
+    "points": {
+      "type": "decimal",
+      "default": 1,
+      "required": true
+    },
+    "sortOrder": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "assessment": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::assessment.assessment",
+      "inversedBy": "questions"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+# ── Dependencies & build output ──────────────────────────────────────────────
+node_modules/
+dist/
+build/
+.next/
+.strapi/
+.cache/
+.tmp/
+*.tsbuildinfo
+
+# ── Secrets ──────────────────────────────────────────────────────────────────
+# `.env.*` would swallow the examples too, so they are explicitly re-included.
+.env
+.env.*
+!.env.example
+
+# ── Reference material ───────────────────────────────────────────────────────
+# Not part of the build and not ours to redistribute: LessonQ is a separate
+# repository (with its own .git) kept here only to port designs from, and the
+# specs and demo files are the inputs that work was done against.
+/LessonQ/
+/reference/
+/docs/
+apps/web/demo/
+
+# ── Strapi runtime state ─────────────────────────────────────────────────────
+# Rewritten on every boot with install ids and update checks — pure diff noise.
+apps/cms/.strapi-updater.json
+
+# Uploaded media belongs in storage, not in git. The directory itself is kept
+# so a fresh clone has somewhere to write to.
+apps/cms/public/uploads/*
+!apps/cms/public/uploads/.gitkeep
+
+# ── Local noise ──────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+.DS_Store
+.idea/
+.vscode/
+*.swp

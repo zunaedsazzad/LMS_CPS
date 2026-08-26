@@ -1,0 +1,30 @@
+{
+  "kind": "collectionType",
+  "collectionName": "course_staff",
+  "info": {
+    "singularName": "course-staff",
+    "pluralName": "course-staffs",
+    "displayName": "Course Staff",
+    "description": "One capability grant per (course, instructor). Creating and editing these is an Admin decision — there is deliberately no capability that lets an instructor widen their own or anyone else's access."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "userId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "permissions": {
+      "type": "json",
+      "default": []
+    },
+    "course": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::course.course",
+      "inversedBy": "staff"
+    }
+  }
+}

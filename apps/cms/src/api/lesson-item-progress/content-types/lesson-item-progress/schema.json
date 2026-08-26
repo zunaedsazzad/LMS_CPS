@@ -1,0 +1,34 @@
+{
+  "kind": "collectionType",
+  "collectionName": "lesson_item_progress",
+  "info": {
+    "singularName": "lesson-item-progress",
+    "pluralName": "lesson-item-progresses",
+    "displayName": "Lesson Item Progress",
+    "description": "One completion mark per (user, lesson item). Its existence IS the completion — there is no `completed: false` row to reconcile."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "userId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "completedAt": {
+      "type": "datetime",
+      "required": true
+    },
+    "lessonItem": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::lesson-item.lesson-item"
+    },
+    "course": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::course.course"
+    }
+  }
+}

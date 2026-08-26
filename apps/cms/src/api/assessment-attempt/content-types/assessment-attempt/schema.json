@@ -1,0 +1,97 @@
+{
+  "kind": "collectionType",
+  "collectionName": "assessment_attempts",
+  "info": {
+    "singularName": "assessment-attempt",
+    "pluralName": "assessment-attempts",
+    "displayName": "Assessment Attempt",
+    "description": "One learner's run at one PLACEMENT. `snapshot` freezes the questions as they were when the attempt started, so editing the assessment afterwards cannot rewrite a sat exam."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "userId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": ["in_progress", "submitted", "expired"],
+      "default": "in_progress",
+      "required": true
+    },
+    "gradeState": {
+      "type": "enumeration",
+      "enum": ["pending", "partial", "graded"],
+      "default": "pending",
+      "required": true
+    },
+    "snapshot": {
+      "type": "json",
+      "required": true
+    },
+    "startedAt": {
+      "type": "datetime",
+      "required": true
+    },
+    "expiresAt": {
+      "type": "datetime"
+    },
+    "submittedAt": {
+      "type": "datetime"
+    },
+    "isLate": {
+      "type": "boolean",
+      "default": false,
+      "required": true
+    },
+    "totalQuestions": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "answeredQuestions": {
+      "type": "integer",
+      "default": 0,
+      "required": true
+    },
+    "pointsEarned": {
+      "type": "decimal",
+      "default": 0,
+      "required": true
+    },
+    "maxPoints": {
+      "type": "decimal",
+      "default": 0,
+      "required": true
+    },
+    "resultPublished": {
+      "type": "boolean",
+      "default": false,
+      "required": true
+    },
+    "lessonItem": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::lesson-item.lesson-item"
+    },
+    "course": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::course.course"
+    },
+    "assessment": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::assessment.assessment"
+    },
+    "responses": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::assessment-response.assessment-response",
+      "mappedBy": "attempt"
+    }
+  }
+}
