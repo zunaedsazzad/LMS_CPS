@@ -1,6 +1,16 @@
 "use client";
 
-import { BookOpen, CalendarDays, Layers, Library, Plus, Search, Type, Users } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  Layers,
+  Library,
+  Pencil,
+  Plus,
+  Search,
+  Type,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
@@ -15,6 +25,7 @@ import {
 } from "@/components/dashboard/panel-shell";
 import { Pagination } from "@/components/dashboard/panels/users-panel";
 import { CourseCreateDialog } from "@/components/courses/course-create-dialog";
+import { CourseEditDialog } from "@/components/courses/course-edit-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,7 +55,14 @@ const FIRST_DIRECTION: Record<SortBy, "asc" | "desc"> = {
 
 interface ListResponse {
   data: CourseCardData[];
-  meta: { page: number; pageSize: number; total: number };
+  meta: {
+    page: number;
+    pageSize: number;
+    total: number;
+    /** Resolved per course, because an instructor may hold `course.settings`
+     *  on one and not another. */
+    editableIds: string[];
+  };
 }
 
 export function CoursesPanel({
@@ -101,6 +119,12 @@ export function CoursesPanel({
   // from it, and a fresh array each render would recompute on every keystroke.
   const courses = React.useMemo(() => shown?.data ?? [], [shown]);
   const total = shown?.meta.total ?? 0;
+  const editableIds = React.useMemo(
+    () => new Set(shown?.meta.editableIds ?? []),
+    [shown],
+  );
+
+  const [editing, setEditing] = React.useState<CourseCardData | null>(null);
 
   /*
    * The nav's create command arrives as a one-shot signal carrying a monotonic
@@ -303,15 +327,22 @@ export function CoursesPanel({
         ) : (
           <ul>
             {courses.map((course) => (
-              <li key={course.documentId}>
-                {/* Banded, not ruled: `even:` is positional, so the stripe
-                    survives filtering, sorting and paging. */}
+              /*
+               * The stripe lives on the `li`, not on the link inside it:
+               * `even:` is `:nth-child(even)`, and a link that is its list
+               * item's only child is always child one — so on the inner
+               * element the banding never rendered at all.
+               */
+              <li
+                key={course.documentId}
+                className={cn(
+                  "group flex min-h-15 items-center transition-colors even:bg-surface-panel/50 hover:bg-accent/40",
+                  course.archivedAt && "opacity-60",
+                )}
+              >
                 <Link
                   href={`/courses/${course.slug || course.documentId}`}
-                  className={cn(
-                    "group flex min-h-15 items-center gap-2.5 px-3 py-2.5 transition-colors even:bg-surface-panel/50 hover:bg-accent/40 active:bg-accent/60",
-                    course.archivedAt && "opacity-60",
-                  )}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-3"
                 >
                   <span className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded bg-muted/30">
                     {course.coverUrl ? (
@@ -377,11 +408,41 @@ export function CoursesPanel({
                     {formatDate(course.startDate)}
                   </span>
                 </Link>
+
+                {/*
+                 * A sibling of the link, never nested inside it — a <button>
+                 * within an <a> is invalid markup and swallows the click.
+                 */}
+                <div className="flex w-12 shrink-0 justify-end pr-3">
+                  {editableIds.has(course.documentId) && (
+                    <button
+                      type="button"
+                      title={`Edit ${course.name}`}
+                      aria-label={`Edit ${course.name}`}
+                      onClick={() => setEditing(course)}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-text-subtle transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
         )}
       </PanelShell>
+
+      {editing && (
+        <CourseEditDialog
+          open
+          onOpenChange={(next) => !next && setEditing(null)}
+          courseId={editing.documentId}
+          onSaved={() => {
+            setEditing(null);
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
 
       {canCreate && (
         <CourseCreateDialog

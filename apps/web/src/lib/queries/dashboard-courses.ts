@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { RequestViewer } from "@/lib/api";
+import { sanitizeCapabilityKeys, type CapabilityKey } from "@/lib/permissions";
 import { mediaUrl, strapiFetch, type StrapiResponse } from "@/lib/strapi";
 import type { CourseCardData, CourseType } from "@/lib/types";
 
@@ -83,7 +84,7 @@ const SORT_FIELD: Record<CourseSortBy, string> = {
 export async function listDashboardCourses(
   viewer: RequestViewer,
   options: ListCoursesOptions,
-): Promise<{ courses: CourseCardData[]; total: number }> {
+): Promise<{ courses: CourseCardData[]; total: number; editableIds: string[] }> {
   const filters: Record<string, string | number | string[]> = {};
 
   if (options.type) filters["filters[type][$eq]"] = options.type;
@@ -107,17 +108,30 @@ export async function listDashboardCourses(
       break;
   }
 
+  /*
+   * Which of these the viewer may actually EDIT.
+   *
+   * Admins and content managers hold `course.settings` on everything by role.
+   * An instructor holds it only where their grant says so — and the default
+   * staff preset does NOT include it — so showing them an edit button on every
+   * course they staff would mostly produce 403s.
+   */
+  let editableIds: string[] = [];
+
   if (viewer.role === "instructor") {
-    const ids = await staffedCourseIds(viewer);
+    const grants = await staffedGrants(viewer);
     // No grants means no courses. Returning early matters: an empty `$in`
     // filter is silently dropped by Strapi, which would list everything.
-    if (ids.length === 0) return { courses: [], total: 0 };
-    filters["filters[documentId][$in]"] = ids;
+    if (grants.length === 0) return { courses: [], total: 0, editableIds: [] };
+    filters["filters[documentId][$in]"] = grants.map((grant) => grant.courseId);
+    editableIds = grants
+      .filter((grant) => grant.permissions.includes("course.settings"))
+      .map((grant) => grant.courseId);
   }
 
   if (viewer.role === "student") {
     const ids = await enrolledCourseIds(viewer);
-    if (ids.length === 0) return { courses: [], total: 0 };
+    if (ids.length === 0) return { courses: [], total: 0, editableIds: [] };
     filters["filters[documentId][$in]"] = ids;
     filters["filters[archivedAt][$null]"] = "true";
   }
@@ -133,10 +147,41 @@ export async function listDashboardCourses(
     },
   });
 
+  const courses = response.data.map(toCardData);
+
   return {
-    courses: response.data.map(toCardData),
-    total: response.meta.pagination?.total ?? response.data.length,
+    courses,
+    total: response.meta.pagination?.total ?? courses.length,
+    editableIds:
+      viewer.role === "admin" || viewer.role === "content_manager"
+        ? courses.map((course) => course.documentId)
+        : editableIds,
   };
+}
+
+/** An instructor's grants, with the capabilities each one carries. */
+async function staffedGrants(
+  viewer: RequestViewer,
+): Promise<{ courseId: string; permissions: CapabilityKey[] }[]> {
+  const response = await strapiFetch<
+    StrapiResponse<{ permissions: unknown; course: { documentId: string } | null }[]>
+  >("/course-staffs", {
+    query: {
+      "filters[userId][$eq]": viewer.id,
+      "fields[0]": "permissions",
+      "populate[course][fields][0]": "documentId",
+      "pagination[pageSize]": 200,
+    },
+  });
+
+  return response.data
+    .filter((grant) => grant.course?.documentId)
+    .map((grant) => ({
+      courseId: grant.course!.documentId,
+      // Sanitised on the way out too: a grant written before a key was retired
+      // must not resurrect it.
+      permissions: sanitizeCapabilityKeys(grant.permissions),
+    }));
 }
 
 export async function staffedCourseIds(viewer: RequestViewer): Promise<string[]> {

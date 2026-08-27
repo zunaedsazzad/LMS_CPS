@@ -478,44 +478,53 @@ function BasicsStep({
         </div>
       </details>
 
-      <details className="group rounded-lg border border-border bg-secondary/40">
-        <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold">
+      {/*
+       * Open, not behind a disclosure. These were collapsed, which made the
+       * outcome and prerequisite editors read as an absent feature rather than
+       * an optional one.
+       */}
+      <section className="space-y-4 rounded-lg border border-border bg-secondary/40 p-4">
+        <div className="flex items-center gap-2">
           <Target className="h-4 w-4 text-primary" />
-          Syllabus
-          <span className="ml-auto text-[11px] font-normal text-text-subtle">
-            {draft.learningOutcomes.length + draft.prerequisites.length + draft.topics.length ||
-              "Optional"}
-          </span>
-        </summary>
-        <div className="space-y-4 border-t border-border px-4 py-4">
-          <Field label="Learning outcomes">
-            <ListEditor
-              value={draft.learningOutcomes}
-              onChange={(learningOutcomes) => onPatch({ learningOutcomes })}
-              placeholder="Explain Newton's three laws"
-              max={50}
-            />
-          </Field>
-          <Field label="Prerequisites">
-            <ListEditor
-              value={draft.prerequisites}
-              onChange={(prerequisites) => onPatch({ prerequisites })}
-              placeholder="Basic algebra"
-              max={50}
-            />
-          </Field>
-          <Field label="Topics">
-            <ListEditor
-              value={draft.topics}
-              onChange={(topics) => onPatch({ topics })}
-              placeholder="Kinematics, Dynamics"
-              max={50}
-              variant="chips"
-              splitOnComma
-            />
-          </Field>
+          <h3 className="text-sm font-semibold text-foreground">Syllabus</h3>
+          <span className="ml-auto text-[11px] font-normal text-text-subtle">Optional</span>
         </div>
-      </details>
+
+        <Field
+          label="Learning outcomes"
+          hint="Type one and press Enter, or use the + button. Repeat for each."
+        >
+          <ListEditor
+            value={draft.learningOutcomes}
+            onChange={(learningOutcomes) => onPatch({ learningOutcomes })}
+            placeholder="Explain Newton's three laws"
+            max={50}
+          />
+        </Field>
+
+        <Field
+          label="Prerequisites"
+          hint="Type one and press Enter, or use the + button. Repeat for each."
+        >
+          <ListEditor
+            value={draft.prerequisites}
+            onChange={(prerequisites) => onPatch({ prerequisites })}
+            placeholder="Basic algebra"
+            max={50}
+          />
+        </Field>
+
+        <Field label="Topics" hint="Commas split into separate topics.">
+          <ListEditor
+            value={draft.topics}
+            onChange={(topics) => onPatch({ topics })}
+            placeholder="Kinematics, Dynamics"
+            max={50}
+            variant="chips"
+            splitOnComma
+          />
+        </Field>
+      </section>
     </div>
   );
 }

@@ -4,7 +4,71 @@ import { ApiError, badRequest, forbidden, notFound, requireViewer, respond } fro
 import { canCreateCourse } from "@/lib/permissions";
 import { resolveCoursePermissions } from "@/lib/queries/course-permissions";
 import { strapiFetch, type StrapiResponse } from "@/lib/strapi";
+import type { CourseType } from "@/lib/types";
 import { slugify } from "@/lib/utils";
+
+/**
+ * The course as the editor needs it — every field the form can change.
+ *
+ * Gated on `course.settings` for this course, because that is the only thing
+ * that opens the editor. The list rows carry a trimmed shape (no description,
+ * topics, outcomes or prerequisites), so the editor refetches rather than
+ * seeding from a row that is both incomplete and possibly stale.
+ */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ courseId: string }> },
+) {
+  return respond(async () => {
+    const viewer = await requireViewer();
+    const { courseId } = await params;
+
+    const permissions = await resolveCoursePermissions(viewer, courseId);
+    if (!permissions.found) throw notFound("Course not found.");
+    if (!permissions.capabilities["course.settings"]) {
+      throw forbidden("You cannot edit this course.");
+    }
+
+    const response = await strapiFetch<
+      StrapiResponse<{
+        documentId: string;
+        type: CourseType;
+        name: string;
+        label: string | null;
+        slug: string;
+        description: string | null;
+        subject: string[] | null;
+        level: string | null;
+        topics: string[] | null;
+        learningOutcomes: string[] | null;
+        prerequisites: string[] | null;
+        maximumStudents: number | null;
+        startDate: string | null;
+        endDate: string | null;
+        accessAfterEnd: boolean;
+        enrollmentStartDate: string | null;
+        enrollmentEndDate: string | null;
+        progressStyle: "flexible" | "sequential";
+        privacy: "public" | "private";
+        archivedAt: string | null;
+      }>
+    >(`/courses/${courseId}`);
+
+    const course = response.data;
+    if (!course) throw notFound("Course not found.");
+
+    return {
+      data: {
+        ...course,
+        // Normalised to arrays here so the form never has to guard a null.
+        subject: course.subject ?? [],
+        topics: course.topics ?? [],
+        learningOutcomes: course.learningOutcomes ?? [],
+        prerequisites: course.prerequisites ?? [],
+      },
+    };
+  });
+}
 
 interface PatchBody {
   name?: unknown;

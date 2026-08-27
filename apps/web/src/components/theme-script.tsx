@@ -1,15 +1,24 @@
 export const THEME_STORAGE_KEY = "lms-cps-theme";
 export const PALETTE_STORAGE_KEY = "lms-cps-palette";
 
+/**
+ * The palettes, default first.
+ *
+ * `DEFAULT_PALETTE` is the one defined on bare `:root` in globals.css, so it
+ * carries no `data-color-palette` attribute. Everything else is an override
+ * block keyed by its id.
+ */
 export const COLOR_PALETTES = [
+  { id: "amethyst", label: "Amethyst Glow" },
   { id: "evergreen", label: "Evergreen Horizon" },
   { id: "ocean", label: "Ocean Breeze" },
   { id: "sunset", label: "Sunset Ember" },
-  { id: "amethyst", label: "Amethyst Glow" },
   { id: "rosewood", label: "Rosewood Bloom" },
 ] as const;
 
 export type ColorPalette = (typeof COLOR_PALETTES)[number]["id"];
+
+export const DEFAULT_PALETTE: ColorPalette = "amethyst";
 
 /**
  * Applies the stored theme before first paint.
@@ -32,7 +41,7 @@ const script = `
     root.style.colorScheme = theme;
 
     var palette = localStorage.getItem('${PALETTE_STORAGE_KEY}');
-    if (palette && palette !== 'evergreen') root.setAttribute('data-color-palette', palette);
+    if (palette && palette !== '${DEFAULT_PALETTE}') root.setAttribute('data-color-palette', palette);
   } catch (e) {}
 })();
 `;

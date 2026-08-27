@@ -31,6 +31,7 @@ interface CourseSidebarProps {
   isSignedIn: boolean;
   courseSlug: string;
   onOpenCurriculum: () => void;
+  onEditCourse: () => void;
 }
 
 export function CourseSidebar({
@@ -42,6 +43,7 @@ export function CourseSidebar({
   isSignedIn,
   courseSlug,
   onOpenCurriculum,
+  onEditCourse,
 }: CourseSidebarProps) {
   const toast = useToast();
   const [enrolling, setEnrolling] = React.useState(false);
@@ -92,7 +94,7 @@ export function CourseSidebar({
         </div>
 
         {isStaff ? (
-          <ManagePanel course={course} canManage={canManage} />
+          <ManagePanel course={course} canManage={canManage} onEdit={onEditCourse} />
         ) : permissions.isEnrolled ? (
           <EnrolledPanel
             hasAccess={permissions.hasValidAccess}
@@ -191,7 +193,15 @@ function enrolmentBlockedReason(course: CourseDetail, now: number): string {
   return "You cannot enrol in this course.";
 }
 
-function ManagePanel({ course, canManage }: { course: CourseDetail; canManage: boolean }) {
+function ManagePanel({
+  course,
+  canManage,
+  onEdit,
+}: {
+  course: CourseDetail;
+  canManage: boolean;
+  onEdit: () => void;
+}) {
   const published = course.privacy === "public";
   return (
     <div className="space-y-3 px-1">
@@ -221,9 +231,9 @@ function ManagePanel({ course, canManage }: { course: CourseDetail; canManage: b
       )}
 
       {canManage && (
-        <Button variant="outline" className="w-full" disabled>
+        <Button variant="outline" className="w-full" onClick={onEdit}>
           <Pencil className="h-4 w-4" />
-          Edit course
+          Edit {course.type === "batch" ? "batch" : "course"}
         </Button>
       )}
     </div>

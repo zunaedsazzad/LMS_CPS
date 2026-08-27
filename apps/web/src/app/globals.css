@@ -15,7 +15,7 @@
 
   --radius: 0.65rem;
 
-  /* Evergreen Horizon (default) — light */
+  /* Amethyst Glow (default) — light */
   --background: rgba(249, 250, 252, 1);
   --card: rgba(255, 255, 255, 1);
   --secondary: rgba(240, 240, 240, 1);
@@ -25,12 +25,12 @@
   --text-subtle: rgba(16, 20, 29, 0.7);
   --muted-foreground: rgba(16, 20, 29, 0.4);
 
-  --primary: rgba(4, 170, 109, 1);
-  --primary-hover: rgba(4, 170, 109, 0.9);
+  --primary: rgba(169, 91, 223, 1);
+  --primary-hover: rgba(145, 78, 192, 1);
   --primary-foreground: rgba(255, 255, 255, 1);
 
-  --accent: rgba(24, 171, 100, 0.1);
-  --accent-solid: rgba(24, 171, 100, 1);
+  --accent: rgba(169, 100, 218, 0.1);
+  --accent-solid: rgba(169, 100, 218, 1);
 
   --border: rgba(16, 20, 29, 0.1);
   --border-strong: rgba(16, 20, 29, 0.2);
@@ -55,10 +55,19 @@
   --status-info-border: rgba(47, 138, 220, 0.34);
   --status-info-foreground: rgba(22, 102, 170, 1);
 
-  --status-accent: rgba(157, 103, 216, 1);
-  --status-accent-soft: rgba(157, 103, 216, 0.12);
-  --status-accent-border: rgba(157, 103, 216, 0.34);
-  --status-accent-foreground: rgba(117, 75, 163, 1);
+  /*
+   * Teal, not purple.
+   *
+   * This family used to be violet, which was fine while `--primary` was green.
+   * With a purple primary the two collide — the Admin badge (`primary`) and the
+   * Content Manager badge (`status-accent`) would render identically. Teal is
+   * the remaining hue that reads clearly against purple and is not already
+   * spoken for by info (blue), success (green), warning (amber) or danger (red).
+   */
+  --status-accent: rgba(0, 158, 184, 1);
+  --status-accent-soft: rgba(0, 158, 184, 0.12);
+  --status-accent-border: rgba(0, 158, 184, 0.34);
+  --status-accent-foreground: rgba(0, 116, 137, 1);
 
   /* Role aliases — references, so they resolve to whichever palette is active. */
   --card-foreground: var(--foreground);
@@ -98,7 +107,7 @@
 }
 
 .dark {
-  /* Evergreen Horizon — dark */
+  /* Amethyst Glow (default) — dark */
   --background: rgba(34, 39, 43, 1);
   --card: rgba(29, 33, 37, 1);
   --secondary: rgba(29, 33, 37, 1);
@@ -108,12 +117,17 @@
   --text-subtle: rgba(255, 255, 255, 0.7);
   --muted-foreground: rgba(255, 255, 255, 0.4);
 
-  --primary: rgba(4, 170, 109, 1);
-  --primary-hover: rgba(4, 170, 109, 0.9);
+  --primary: rgba(197, 137, 243, 1);
+  --primary-hover: rgba(210, 155, 255, 1);
+  /*
+   * Dark text on the light purple, not white. #C589F3 against white is 2.6:1 —
+   * below any readable threshold — while against this near-black it is 6.3:1.
+   * A bright primary in dark mode wants a dark foreground.
+   */
   --primary-foreground: rgba(29, 33, 37, 1);
 
-  --accent: rgba(24, 171, 100, 0.15);
-  --accent-solid: rgba(24, 171, 100, 1);
+  --accent: rgba(197, 145, 237, 0.15);
+  --accent-solid: rgba(197, 145, 237, 1);
 
   --border: rgba(255, 255, 255, 0.1);
   --border-strong: rgba(255, 255, 255, 0.2);
@@ -138,10 +152,11 @@
   --status-info-border: rgba(106, 173, 240, 0.42);
   --status-info-foreground: rgba(118, 179, 241, 1);
 
-  --status-accent: rgba(184, 141, 235, 1);
-  --status-accent-soft: rgba(184, 141, 235, 0.14);
-  --status-accent-border: rgba(184, 141, 235, 0.42);
-  --status-accent-foreground: rgba(189, 149, 237, 1);
+  /* Teal here too — see the light block for why it is no longer violet. */
+  --status-accent: rgba(87, 190, 213, 1);
+  --status-accent-soft: rgba(87, 190, 213, 0.14);
+  --status-accent-border: rgba(87, 190, 213, 0.42);
+  --status-accent-foreground: rgba(106, 195, 215, 1);
 
   /* Mode-specific aliases, overriding the light defaults. */
   --accent-foreground: var(--foreground);
@@ -278,68 +293,40 @@
   --status-accent-foreground: rgba(255, 165, 153, 1);
 }
 
-/* Amethyst Glow — light */
-:root[data-color-palette="amethyst"] {
-  --background: rgba(252, 250, 254, 1);
-  --card: rgba(255, 255, 255, 1);
-  --secondary: rgba(251, 249, 255, 1);
-  --surface-panel: rgba(246, 243, 251, 0.94);
-
-  --foreground: rgba(32, 28, 36, 1);
-  --text-subtle: rgba(85, 80, 92, 1);
-  --muted-foreground: rgba(98, 94, 105, 1);
-
-  --primary: rgba(169, 91, 223, 1);
-  --primary-hover: rgba(145, 78, 192, 1);
+/*
+ * Evergreen Horizon — light
+ *
+ * The former default. Kept as a selectable alternate rather than deleted, so
+ * the green look is still one attribute away.
+ */
+:root[data-color-palette="evergreen"] {
+  --primary: rgba(4, 170, 109, 1);
+  --primary-hover: rgba(4, 170, 109, 0.9);
   --primary-foreground: rgba(255, 255, 255, 1);
 
-  --accent: rgba(169, 100, 218, 0.1);
-  --accent-solid: rgba(169, 100, 218, 1);
+  --accent: rgba(24, 171, 100, 0.1);
+  --accent-solid: rgba(24, 171, 100, 1);
 
-  --border: rgba(219, 215, 224, 1);
-  --border-strong: rgba(206, 202, 211, 1);
-
-  --status-info: rgba(103, 132, 216, 1);
-  --status-info-soft: rgba(103, 132, 216, 0.12);
-  --status-info-border: rgba(103, 132, 216, 0.34);
-  --status-info-foreground: rgba(75, 98, 165, 1);
-
-  --status-accent: rgba(169, 100, 218, 1);
-  --status-accent-soft: rgba(169, 100, 218, 0.12);
-  --status-accent-border: rgba(169, 100, 218, 0.34);
-  --status-accent-foreground: rgba(127, 73, 166, 1);
+  /* Violet is free again here, because this palette's primary is green. */
+  --status-accent: rgba(157, 103, 216, 1);
+  --status-accent-soft: rgba(157, 103, 216, 0.12);
+  --status-accent-border: rgba(157, 103, 216, 0.34);
+  --status-accent-foreground: rgba(117, 75, 163, 1);
 }
 
-/* Amethyst Glow — dark */
-.dark[data-color-palette="amethyst"] {
-  --background: rgba(11, 9, 13, 1);
-  --card: rgba(25, 23, 28, 1);
-  --secondary: rgba(16, 14, 19, 1);
-  --surface-panel: rgba(46, 43, 51, 0.82);
+/* Evergreen Horizon — dark */
+.dark[data-color-palette="evergreen"] {
+  --primary: rgba(4, 170, 109, 1);
+  --primary-hover: rgba(4, 170, 109, 0.9);
+  --primary-foreground: rgba(29, 33, 37, 1);
 
-  --foreground: rgba(250, 250, 250, 1);
-  --text-subtle: rgba(179, 174, 187, 1);
-  --muted-foreground: rgba(162, 157, 170, 1);
+  --accent: rgba(24, 171, 100, 0.15);
+  --accent-solid: rgba(24, 171, 100, 1);
 
-  --primary: rgba(197, 137, 243, 1);
-  --primary-hover: rgba(210, 155, 255, 1);
-  --primary-foreground: rgba(255, 255, 255, 1);
-
-  --accent: rgba(197, 145, 237, 0.15);
-  --accent-solid: rgba(197, 145, 237, 1);
-
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(57, 54, 62, 1);
-
-  --status-info: rgba(141, 168, 241, 1);
-  --status-info-soft: rgba(141, 168, 241, 0.14);
-  --status-info-border: rgba(141, 168, 241, 0.42);
-  --status-info-foreground: rgba(150, 175, 241, 1);
-
-  --status-accent: rgba(197, 145, 237, 1);
-  --status-accent-soft: rgba(197, 145, 237, 0.14);
-  --status-accent-border: rgba(197, 145, 237, 0.42);
-  --status-accent-foreground: rgba(199, 156, 235, 1);
+  --status-accent: rgba(184, 141, 235, 1);
+  --status-accent-soft: rgba(184, 141, 235, 0.14);
+  --status-accent-border: rgba(184, 141, 235, 0.42);
+  --status-accent-foreground: rgba(189, 149, 237, 1);
 }
 
 /* Rosewood Bloom — light */

@@ -6,6 +6,7 @@ import * as React from "react";
 import { AboutTab } from "@/components/courses/tabs/about-tab";
 import { CurriculumTab } from "@/components/courses/tabs/curriculum-tab";
 import { InstructorsTab } from "@/components/courses/tabs/instructors-tab";
+import { CourseEditDialog } from "@/components/courses/course-edit-dialog";
 import { CourseSidebar } from "@/components/courses/course-sidebar";
 import { Reveal } from "@/components/ui/reveal";
 import { useNow } from "@/lib/hooks";
@@ -54,6 +55,7 @@ export function CourseDetailView({
   // schedule badge can never disagree by a few seconds.
   const now = useNow(serverNow);
   const [activeTab, setActiveTab] = React.useState<TabId>("about");
+  const [editOpen, setEditOpen] = React.useState(false);
   const [navbarHeight, setNavbarHeight] = React.useState(64);
   const [tabNavStuck, setTabNavStuck] = React.useState(false);
   const tabNavRef = React.useRef<HTMLDivElement>(null);
@@ -218,12 +220,25 @@ export function CourseDetailView({
                   isSignedIn={Boolean(viewer)}
                   courseSlug={course.slug}
                   onOpenCurriculum={() => switchTab("curriculum")}
+                  onEditCourse={() => setEditOpen(true)}
                 />
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {permissions.capabilities["course.settings"] && (
+        <CourseEditDialog
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          courseId={course.documentId}
+          // A full reload rather than a client refetch: privacy, dates and the
+          // progress style all change what the access ladder returns for every
+          // item, and that tree is shaped on the server.
+          onSaved={() => window.location.reload()}
+        />
+      )}
     </div>
   );
 }

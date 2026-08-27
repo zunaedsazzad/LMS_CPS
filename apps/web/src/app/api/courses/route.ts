@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     const typeParam = params.get("type");
     const type = typeParam && TYPES.includes(typeParam as CourseType) ? (typeParam as CourseType) : null;
 
-    const { courses, total } = await listDashboardCourses(viewer, {
+    const { courses, total, editableIds } = await listDashboardCourses(viewer, {
       type,
       search: readSearch(params.get("search")),
       status: readEnum(params.get("status"), STATUS, "all"),
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
       pageSize,
     });
 
-    return { data: courses, meta: { page, pageSize, total } };
+    return { data: courses, meta: { page, pageSize, total, editableIds } };
   });
 }
 

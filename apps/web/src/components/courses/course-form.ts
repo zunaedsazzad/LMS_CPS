@@ -153,6 +153,80 @@ export function settingsErrors(draft: CourseFormDraft): SettingsErrors {
   return errors;
 }
 
+/** The fields the editor loads and writes back. */
+export interface EditableCourse {
+  documentId: string;
+  type: CourseType;
+  name: string;
+  label: string | null;
+  slug: string;
+  description: string | null;
+  subject: string[];
+  level: string | null;
+  topics: string[];
+  learningOutcomes: string[];
+  prerequisites: string[];
+  maximumStudents: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  accessAfterEnd: boolean;
+  enrollmentStartDate: string | null;
+  enrollmentEndDate: string | null;
+  progressStyle: "flexible" | "sequential";
+  privacy: "public" | "private";
+  archivedAt: string | null;
+}
+
+/**
+ * `2026-08-27T14:30:00.000Z` → `2026-08-27T14:30`, which is the only shape a
+ * `datetime-local` input accepts. Anything unparseable becomes empty rather
+ * than rendering as `Invalid Date` in the control.
+ */
+function toLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * Seeds the editor's draft from a saved course.
+ *
+ * The `has*` toggles are derived from whether a value is actually set, so the
+ * form opens reflecting what the course really is — a course with no end date
+ * shows the toggle off rather than an empty date sitting under an on switch.
+ */
+export function courseToDraft(course: EditableCourse): CourseFormDraft {
+  return {
+    type: course.type,
+    name: course.name,
+    label: course.label ?? "",
+    slug: course.slug,
+    description: course.description ?? "",
+    subject: [...course.subject],
+    level: course.level ?? "",
+    topics: [...course.topics],
+    learningOutcomes: [...course.learningOutcomes],
+    prerequisites: [...course.prerequisites],
+    hasStudentLimit: course.maximumStudents !== null && course.maximumStudents > 0,
+    maximumStudents: course.maximumStudents ? String(course.maximumStudents) : "",
+    hasStartDate: Boolean(course.startDate),
+    startDate: toLocalInput(course.startDate),
+    hasEndDate: Boolean(course.endDate),
+    endDate: toLocalInput(course.endDate),
+    accessAfterEnd: course.accessAfterEnd,
+    hasEnrollmentStart: Boolean(course.enrollmentStartDate),
+    enrollmentStartDate: toLocalInput(course.enrollmentStartDate),
+    hasEnrollmentEnd: Boolean(course.enrollmentEndDate),
+    enrollmentEndDate: toLocalInput(course.enrollmentEndDate),
+    sequentialProgress: course.progressStyle === "sequential",
+    privacy: course.privacy,
+  };
+}
+
 /** A toggled-off date is sent as null so the server clears whatever was there. */
 function isoOrNull(enabled: boolean, value: string): string | null {
   if (!enabled || !value) return null;
