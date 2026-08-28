@@ -2,6 +2,8 @@
 
 import {
   CalendarDays,
+  Download,
+  Eye,
   FileStack,
   FileText,
   Film,
@@ -14,6 +16,7 @@ import {
   Pencil,
   Search,
   Shapes,
+  SquareArrowOutUpRight,
   Table,
   Trash2,
   Type,
@@ -108,6 +111,7 @@ export function LibraryPanel() {
 
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [renaming, setRenaming] = React.useState<LibraryFileRow | null>(null);
+  const [previewing, setPreviewing] = React.useState<LibraryFileRow | null>(null);
   const [placementsFor, setPlacementsFor] = React.useState<LibraryFileRow | null>(null);
   const [deleting, setDeleting] = React.useState<LibraryFileRow | null>(null);
 
@@ -320,7 +324,7 @@ export function LibraryPanel() {
               onSort={sort}
               className="hidden w-24 shrink-0 lg:flex"
             />
-            <span className="w-20 shrink-0" />
+            <span className="w-27 shrink-0" />
           </div>
         </div>
 
@@ -387,9 +391,19 @@ export function LibraryPanel() {
                     )}
                   </span>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <p className="truncate text-sm font-medium text-foreground">{file.title}</p>
+                  {/* The row body is the preview trigger: clicking a file in a
+                      library should show it, and a hidden-until-hover icon is
+                      not where anyone looks first. Spans throughout — a button
+                      may only contain phrasing content. */}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewing(file)}
+                    className="min-w-0 flex-1 cursor-pointer text-left"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {file.title}
+                      </span>
                       {file.extension && (
                         <span className="shrink-0 rounded bg-muted/40 px-1 py-0.5 font-mono text-[9px] font-bold text-text-subtle">
                           {file.extension}
@@ -400,18 +414,18 @@ export function LibraryPanel() {
                           Processing
                         </span>
                       )}
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-text-subtle">
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px] text-text-subtle">
                       Updated {formatDate(file.updatedAt)}
                       {file.durationSeconds ? ` · ${formatDuration(file.durationSeconds)}` : ""}
-                    </p>
+                    </span>
                     {/* Phone-only restatement: every trailing column is gone
                         at this width. */}
-                    <p className="mt-0.5 truncate text-[11px] text-text-subtle sm:hidden">
+                    <span className="mt-0.5 block truncate text-[11px] text-text-subtle sm:hidden">
                       {FILE_TYPE_LABEL[file.fileType ?? "others"]} · {formatBytes(file.fileSizeBytes)}{" "}
                       · {file.placementCount || "no"} placements
-                    </p>
-                  </div>
+                    </span>
+                  </button>
 
                   <span className="hidden w-28 shrink-0 truncate text-xs text-text-subtle sm:block">
                     {FILE_TYPE_LABEL[file.fileType ?? "others"]}
@@ -434,7 +448,10 @@ export function LibraryPanel() {
                     {formatDate(file.createdAt)}
                   </span>
 
-                  <div className="flex w-20 shrink-0 justify-end gap-0.5">
+                  <div className="flex w-27 shrink-0 justify-end gap-0.5">
+                    <IconButton label="Preview" onClick={() => setPreviewing(file)}>
+                      <Eye className="h-3.5 w-3.5" />
+                    </IconButton>
                     <IconButton label="Rename" onClick={() => setRenaming(file)}>
                       <Pencil className="h-3.5 w-3.5" />
                     </IconButton>
@@ -475,6 +492,8 @@ export function LibraryPanel() {
           toast.add("success", "File renamed. Every placement now shows the new title.");
         }}
       />
+
+      <PreviewDialog file={previewing} onClose={() => setPreviewing(null)} />
 
       <PlacementsDialog file={placementsFor} onClose={() => setPlacementsFor(null)} />
 
@@ -742,6 +761,144 @@ function RenameForm({
           </Button>
         </DialogFooter>
     </DialogContent>
+  );
+}
+
+interface FileDetail extends LibraryFileRow {
+  mime: string | null;
+  fileName: string | null;
+  /** Path back into this app; null when the row has no stored asset. */
+  contentUrl: string | null;
+}
+
+function PreviewDialog({
+  file,
+  onClose,
+}: {
+  file: LibraryFileRow | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={Boolean(file)} onOpenChange={(open) => !open && onClose()}>
+      {file && <FilePreview key={file.documentId} file={file} onClose={onClose} />}
+    </Dialog>
+  );
+}
+
+/**
+ * Shows a file.
+ *
+ * The list deliberately carries no storage URL, so the preview fetches the row
+ * again to learn where the bytes are. What it renders follows the MIME type
+ * rather than the library's own category: `document` covers both a PDF the
+ * browser can display and a DOCX it cannot, and guessing wrong means an empty
+ * frame instead of a download button.
+ */
+function FilePreview({ file, onClose }: { file: LibraryFileRow; onClose: () => void }) {
+  const { data, error, loading } = useAsyncData(
+    `library-file:${file.documentId}`,
+    () => apiGet<{ data: FileDetail }>(`/api/library-files/${file.documentId}`),
+    "Could not open this file.",
+  );
+
+  const detail = data?.data ?? null;
+  const url = detail?.contentUrl ?? null;
+  const mime = detail?.mime ?? "";
+
+  return (
+    <DialogContent className="max-h-[85vh] max-w-4xl">
+      <DialogHeader>
+        <DialogTitle className="truncate">{file.title}</DialogTitle>
+      </DialogHeader>
+      <DialogBody>
+        {loading ? (
+          <div className="h-96 animate-pulse rounded-lg bg-skeleton" />
+        ) : error || !url ? (
+          <p className="py-16 text-center text-sm text-text-subtle">
+            {error ?? "This file has no stored content to show."}
+          </p>
+        ) : (
+          <PreviewBody file={file} url={url} mime={mime} />
+        )}
+      </DialogBody>
+      <DialogFooter className="justify-between">
+        <p className="text-[11px] text-text-subtle">
+          {FILE_TYPE_LABEL[file.fileType ?? "others"]} · {formatBytes(file.fileSizeBytes)}
+          {file.extension ? ` · ${file.extension}` : ""}
+        </p>
+        <div className="flex items-center gap-2">
+          {url && (
+            <>
+              <Button variant="outline" size="sm" asChild>
+                {/* Opens the same permission-checked path, just full-window —
+                    a PDF or video is easier to read outside a dialog. */}
+                <a href={url} target="_blank" rel="noreferrer">
+                  <SquareArrowOutUpRight className="h-3.5 w-3.5" />
+                  Open
+                </a>
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <a href={`${url}?download=1`}>
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+              </Button>
+            </>
+          )}
+          <Button size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </DialogFooter>
+    </DialogContent>
+  );
+}
+
+const FRAME = "h-[60vh] w-full rounded-lg border border-border bg-surface-panel";
+
+function PreviewBody({
+  file,
+  url,
+  mime,
+}: {
+  file: LibraryFileRow;
+  url: string;
+  mime: string;
+}) {
+  if (mime.startsWith("image/")) {
+    return (
+      // Plain <img>: the source is an authenticated route on this origin, not
+      // an asset the image optimiser can fetch or cache.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt={file.title}
+        className="mx-auto max-h-[60vh] w-auto rounded-lg object-contain"
+      />
+    );
+  }
+
+  if (mime.startsWith("video/")) {
+    return <video src={url} controls className={cn(FRAME, "bg-black")} />;
+  }
+
+  if (mime.startsWith("audio/")) {
+    return (
+      <div className="flex h-40 items-center justify-center rounded-lg border border-border bg-surface-panel px-6">
+        <audio src={url} controls className="w-full" />
+      </div>
+    );
+  }
+
+  if (mime === "application/pdf" || mime.startsWith("text/")) {
+    return <iframe src={url} title={file.title} className={FRAME} />;
+  }
+
+  return (
+    <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border text-center">
+      <p className="text-sm text-foreground">This format cannot be shown in the browser.</p>
+      <p className="text-[11px] text-text-subtle">Download it to open in another app.</p>
+    </div>
   );
 }
 

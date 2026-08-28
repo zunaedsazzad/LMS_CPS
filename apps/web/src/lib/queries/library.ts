@@ -2,7 +2,7 @@ import "server-only";
 
 import type { RequestViewer } from "@/lib/api";
 import { fileExtensionLabel } from "@/lib/file-types";
-import { strapiFetch, type StrapiResponse } from "@/lib/strapi";
+import { mediaUrl, StrapiError, strapiFetch, type StrapiResponse } from "@/lib/strapi";
 import type { FileType, LibraryFileRow, UploadStatus } from "@/lib/types";
 
 interface RawLibraryFile {
@@ -14,7 +14,7 @@ interface RawLibraryFile {
   uploadStatus: UploadStatus;
   createdAt: string;
   updatedAt: string;
-  asset: { url: string } | null;
+  asset: { url: string; mime?: string | null; name?: string | null } | null;
   placements?: { documentId: string }[];
 }
 
@@ -41,6 +41,51 @@ function toRow(file: RawLibraryFile): LibraryFileRow {
     placementCount: file.placements?.length ?? 0,
     createdAt: file.createdAt,
     updatedAt: file.updatedAt,
+  };
+}
+
+/**
+ * One file, with everything needed to *show* it.
+ *
+ * `assetUrl` is the storage location and stays on the server — the route hands
+ * the browser a path back into this app instead, so the bytes are served behind
+ * the same permission check that guards the rest of the library.
+ */
+export interface LibraryFileDetail extends LibraryFileRow {
+  mime: string | null;
+  fileName: string | null;
+  assetUrl: string | null;
+}
+
+export async function getLibraryFile(
+  fileDocumentId: string,
+): Promise<LibraryFileDetail | null> {
+  // A deleted file is a normal outcome here — someone can hold a stale row from
+  // a list they loaded a minute ago — so the upstream 404 becomes `null` rather
+  // than an error the caller has to translate back into "no such file".
+  const response = await strapiFetch<StrapiResponse<RawLibraryFile | null>>(
+    `/library-files/${fileDocumentId}`,
+    {
+      query: {
+        "populate[asset][fields][0]": "url",
+        "populate[asset][fields][1]": "mime",
+        "populate[asset][fields][2]": "name",
+        "populate[placements][fields][0]": "documentId",
+      },
+    },
+  ).catch((error: unknown) => {
+    if (error instanceof StrapiError && error.status === 404) return null;
+    throw error;
+  });
+
+  const file = response?.data;
+  if (!file) return null;
+
+  return {
+    ...toRow(file),
+    mime: file.asset?.mime ?? null,
+    fileName: file.asset?.name ?? null,
+    assetUrl: mediaUrl(file.asset?.url),
   };
 }
 

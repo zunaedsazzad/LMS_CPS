@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { badRequest, forbidden, notFound, requireViewer, respond } from "@/lib/api";
 import { hasGlobalCapability } from "@/lib/permissions";
 import { staffedCapabilityUnion } from "@/lib/queries/staff";
-import { listPlacements } from "@/lib/queries/library";
+import { getLibraryFile, listPlacements } from "@/lib/queries/library";
 import { strapiFetch, type StrapiResponse } from "@/lib/strapi";
 
 async function requireLibraryAccess() {
@@ -13,6 +13,34 @@ async function requireLibraryAccess() {
     throw forbidden("You do not have access to the content library.");
   }
   return viewer;
+}
+
+/**
+ * One file, for the preview.
+ *
+ * The storage URL is stripped on the way out and replaced with `contentUrl`, a
+ * path back into this app. The library is permission-gated; a raw storage link
+ * would be a way around that gate the moment anyone copied it.
+ */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ fileId: string }> },
+) {
+  return respond(async () => {
+    await requireLibraryAccess();
+    const { fileId } = await params;
+
+    const file = await getLibraryFile(fileId);
+    if (!file) throw notFound("No such file.");
+
+    const { assetUrl, ...rest } = file;
+    return {
+      data: {
+        ...rest,
+        contentUrl: assetUrl ? `/api/library-files/${fileId}/content` : null,
+      },
+    };
+  });
 }
 
 /** Rename. Propagates to every placement that sets no override title. */
