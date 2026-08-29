@@ -86,3 +86,20 @@ export const CONTENT_MANAGER_CAPABILITIES: CapabilityKey[] = [
 export const CONTENT_MANAGER_CAPABILITY_SET: Capabilities = buildCapabilities(
   CONTENT_MANAGER_CAPABILITIES
 );
+
+/**
+ * Who may READ another person's progress, by role alone.
+ *
+ * A Content Manager is on this list and holds no capability that put them
+ * there, which is the point: seeing how a cohort is getting on is a fact about
+ * the material, and they own the material. It is deliberately NOT expressed by
+ * adding `grading.manage` to their set — that key also opens marking, result
+ * publication and the roster's write paths, none of which are theirs.
+ *
+ * An instructor is absent here because their answer is not role-shaped: they
+ * see progress on the courses they staff with `grading.manage`, and nothing
+ * else. That check needs a course in scope, so it lives at the call site.
+ */
+export function canViewStudentProgress(role: UserRole): boolean {
+  return role === 'admin' || role === 'content_manager';
+}

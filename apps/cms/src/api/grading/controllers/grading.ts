@@ -24,17 +24,17 @@ import {
   recomputeAttempt,
   type AttemptRow,
 } from '../../../lib/attempts';
-import { requireCourseCapability, requireViewer } from '../../../lib/guards';
+import { refuse, requireCourseCapability, requireViewer } from '../../../lib/guards';
 import { staffedCourseIds } from '../../../lib/permissions';
 
-const { ValidationError, NotFoundError, ForbiddenError } = errors;
+const { ValidationError, NotFoundError } = errors;
 
 /** The courses this viewer may grade in. `null` means every course. */
 async function gradableCourseIds(strapi: Core.Strapi, ctx: Context): Promise<string[] | null> {
   const viewer = requireViewer(ctx);
   if (viewer.role === 'admin') return null;
   // Deliberately not content_manager: content authority is not people authority.
-  if (viewer.role !== 'instructor') throw new ForbiddenError('Requires grading access');
+  if (viewer.role !== 'instructor') throw refuse('Requires grading access');
   return staffedCourseIds(strapi, viewer, 'grading.manage');
 }
 

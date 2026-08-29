@@ -15,7 +15,8 @@
     "typecheck": "npm --prefix apps/web run typecheck && npm --prefix apps/cms run typecheck",
     "lint": "npm --prefix apps/web run lint",
     "auth:migrate": "npm --prefix apps/web run auth:migrate",
-    "set-role": "npm --prefix apps/web run set-role --"
+    "set-role": "npm --prefix apps/web run set-role --",
+    "test": "npm --prefix apps/web run test && npm --prefix apps/cms run test"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

@@ -6,11 +6,11 @@ import { ensureDatabaseConstraints } from './lib/db-constraints';
 /**
  * Actions the Public (signed-out) role is granted on boot.
  *
- * Deliberately only the course catalogue's two read actions. A visitor must be
- * able to browse public courses without an account — that is what the landing
- * page and the catalogue are — but nothing else is opened up. The library, the
- * roster, staff grants, assessments and progress all stay closed, and the
- * course controller still hides private and archived rows from outsiders.
+ * Deliberately only reads, and only on the two things a visitor is meant to
+ * browse without an account: the course catalogue and the blog. Nothing else is
+ * opened up — the library, the roster, staff grants, assessments and progress
+ * all stay closed — and each controller still narrows its own rows, so what a
+ * signed-out caller can list is not the same as what the table holds.
  *
  * Granted in code rather than left as a manual step in the Strapi admin,
  * because a fresh database otherwise boots with a landing page that silently
@@ -23,6 +23,15 @@ const PUBLIC_ACTIONS = [
   // and 404s a private course for outsiders, hides staff-only items and nulls
   // the URL of anything the access ladder locked.
   'api::course.course.curriculum',
+  // The blog. Its controller drops drafts and future-scheduled posts for anyone
+  // who cannot manage the blog, and 404s a direct hit on one.
+  'api::blog-post.blog-post.find',
+  'api::blog-post.blog-post.findOne',
+  // Categories are shelf labels, public the moment they exist. The archive's
+  // facet bar needs the whole list, not just what the current page happens to
+  // use — a filter that can only offer what is already on screen cannot broaden
+  // a search.
+  'api::blog-category.blog-category.find',
 ];
 
 async function grantPublicCatalogueAccess(strapi: Core.Strapi) {

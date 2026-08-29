@@ -118,6 +118,25 @@ export interface TakerAttempt {
   responses: TakerResponse[];
 }
 
+/**
+ * The paper as staff read it before a learner sits it.
+ *
+ * Not a `TakerAttempt` with fields blanked out: there is no attempt behind
+ * this, so there is no id, no clock and no answers. Typing it separately is
+ * what stops a component reaching for `attemptId` on something that never had
+ * one.
+ */
+export interface AssessmentPreview {
+  preview: true;
+  title: string;
+  mode: "exam" | "assignment";
+  submissionEndsAt: string | null;
+  timeLimitMinutes: number | null;
+  totalQuestions: number;
+  maxPoints: number;
+  questions: TakerQuestion[];
+}
+
 export interface AttemptSummary {
   attemptId: string;
   status: AttemptStatus;

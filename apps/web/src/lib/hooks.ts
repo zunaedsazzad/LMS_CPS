@@ -22,9 +22,14 @@ interface AsyncState<T> {
  *
  * A stale response is discarded on unmount or key change, so a slow earlier
  * request cannot land after a faster later one and overwrite it.
+ *
+ * A **null key means "not yet"** — nothing is fetched and `loading` is false.
+ * That is what lets a dialog's data live in the panel that owns it without the
+ * request firing while the dialog is closed. Reported as idle rather than
+ * loading, because a spinner for a request nobody made is a lie.
  */
 export function useAsyncData<T>(
-  key: string,
+  key: string | null,
   load: () => Promise<T>,
   fallbackError = "Something went wrong.",
 ) {
@@ -48,6 +53,7 @@ export function useAsyncData<T>(
   });
 
   React.useEffect(() => {
+    if (key === null) return;
     let cancelled = false;
 
     loadRef
@@ -72,7 +78,7 @@ export function useAsyncData<T>(
   return {
     data: state.key === key ? state.data : null,
     error: state.key === key ? state.error : null,
-    loading: state.key !== key,
+    loading: key !== null && state.key !== key,
     /** The previous page's data, so a list can stay on screen while reloading. */
     staleData: state.data,
   };

@@ -48,19 +48,8 @@ export interface StaffGrant {
   courseSlug: string | null;
 }
 
-export async function listStaffGrants(courseDocumentId?: string): Promise<StaffGrant[]> {
-  const response = await strapiFetch<StrapiResponse<RawGrant[]>>("/course-staffs", {
-    query: {
-      ...(courseDocumentId
-        ? { "filters[course][documentId][$eq]": courseDocumentId }
-        : {}),
-      "populate[course][fields][0]": "name",
-      "populate[course][fields][1]": "slug",
-      "pagination[pageSize]": 200,
-    },
-  });
-
-  return response.data.map((grant) => ({
+function toGrant(grant: RawGrant): StaffGrant {
+  return {
     documentId: grant.documentId,
     userId: grant.userId,
     // Sanitised on the way OUT as well as in: a grant written before a key was
@@ -69,5 +58,85 @@ export async function listStaffGrants(courseDocumentId?: string): Promise<StaffG
     courseDocumentId: grant.course?.documentId ?? null,
     courseName: grant.course?.name ?? null,
     courseSlug: grant.course?.slug ?? null,
-  }));
+  };
+}
+
+const GRANT_POPULATE = {
+  "populate[course][fields][0]": "documentId",
+  "populate[course][fields][1]": "name",
+  "populate[course][fields][2]": "slug",
+} as const;
+
+export async function listStaffGrants(courseDocumentId?: string): Promise<StaffGrant[]> {
+  const response = await strapiFetch<StrapiResponse<RawGrant[]>>("/course-staffs", {
+    query: {
+      ...(courseDocumentId
+        ? { "filters[course][documentId][$eq]": courseDocumentId }
+        : {}),
+      ...GRANT_POPULATE,
+      "pagination[pageSize]": 500,
+    },
+  });
+
+  return response.data.map(toGrant);
+}
+
+export async function getStaffGrant(documentId: string): Promise<StaffGrant | null> {
+  const response = await strapiFetch<StrapiResponse<RawGrant | null>>(
+    `/course-staffs/${documentId}`,
+    { query: { ...GRANT_POPULATE } },
+  );
+  return response.data ? toGrant(response.data) : null;
+}
+
+/**
+ * Whether this person already staffs this course.
+ *
+ * There is no unique index on `(userId, course)`, so a second grant would
+ * simply win or lose at random depending on which row `getCoursePermissions`
+ * happens to read first — a capability set that changes between requests. This
+ * check is what keeps one person to one grant per course.
+ */
+export async function findStaffGrant(
+  userId: string,
+  courseDocumentId: string,
+): Promise<StaffGrant | null> {
+  const response = await strapiFetch<StrapiResponse<RawGrant[]>>("/course-staffs", {
+    query: {
+      "filters[userId][$eq]": userId,
+      "filters[course][documentId][$eq]": courseDocumentId,
+      ...GRANT_POPULATE,
+      "pagination[pageSize]": 1,
+    },
+  });
+  const row = response.data[0];
+  return row ? toGrant(row) : null;
+}
+
+export async function createStaffGrant(
+  userId: string,
+  courseDocumentId: string,
+  permissions: CapabilityKey[],
+): Promise<StaffGrant> {
+  const response = await strapiFetch<StrapiResponse<RawGrant>>("/course-staffs", {
+    method: "POST",
+    body: { data: { userId, course: courseDocumentId, permissions } },
+    query: { ...GRANT_POPULATE },
+  });
+  return toGrant(response.data);
+}
+
+export async function updateStaffGrant(
+  documentId: string,
+  permissions: CapabilityKey[],
+): Promise<StaffGrant> {
+  const response = await strapiFetch<StrapiResponse<RawGrant>>(
+    `/course-staffs/${documentId}`,
+    { method: "PUT", body: { data: { permissions } }, query: { ...GRANT_POPULATE } },
+  );
+  return toGrant(response.data);
+}
+
+export async function deleteStaffGrant(documentId: string): Promise<void> {
+  await strapiFetch(`/course-staffs/${documentId}`, { method: "DELETE" });
 }

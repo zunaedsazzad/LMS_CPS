@@ -5,8 +5,10 @@ import * as React from "react";
 
 import type { DashboardViewer } from "@/components/dashboard/dashboard-shell";
 import { AssessmentsPanel } from "@/components/dashboard/panels/assessments-panel";
+import { BlogPanel } from "@/components/dashboard/panels/blog-panel";
 import { CoursesPanel } from "@/components/dashboard/panels/courses-panel";
 import { GradingPanel } from "@/components/dashboard/panels/grading-panel";
+import { InstructorsPanel } from "@/components/dashboard/panels/instructors-panel";
 import { ProgressWorkspace } from "@/components/dashboard/panels/progress-workspace";
 import { StudentsPanel } from "@/components/dashboard/panels/students-panel";
 import { LibraryPanel } from "@/components/dashboard/panels/library-panel";
@@ -14,6 +16,7 @@ import { OverviewPanel } from "@/components/dashboard/panels/overview-panel";
 import { ProfilePanel } from "@/components/dashboard/panels/profile-panel";
 import { UsersPanel } from "@/components/dashboard/panels/users-panel";
 import type { MenuActionId, MenuItemId, MenuLeaf, PendingAction } from "@/lib/dashboard-menu";
+import { canEnrolStudents } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
 interface PanelRouterProps {
@@ -45,6 +48,7 @@ const SELF_HEADED = new Set<MenuItemId>([
   "manage-users",
   "manage-students",
   "manage-instructors",
+  "manage-blog",
 ]);
 
 export function PanelRouter({
@@ -152,8 +156,40 @@ function Panel({
         />
       );
 
+    /*
+     * Two cases, two keys, one component — the same shape as the courses
+     * panel above. `scope` seeds internal state (which course is open, which
+     * learner), so switching between them must MOUNT rather than re-render.
+     *
+     * Only an Admin gets the enrol affordance: a Content Manager reads the
+     * roster and does not set it.
+     */
     case "students-by-course":
-      return <StudentsPanel />;
+      return (
+        <StudentsPanel
+          key="students-by-course"
+          scope="by-course"
+          canEnrol={canEnrolStudents(viewer.role)}
+          pendingAction={pendingAction}
+          onConsumeAction={onConsumeAction}
+        />
+      );
+    case "manage-students":
+      return (
+        <StudentsPanel
+          key="manage-students"
+          scope="platform"
+          canEnrol={canEnrolStudents(viewer.role)}
+          pendingAction={pendingAction}
+          onConsumeAction={onConsumeAction}
+        />
+      );
+
+    case "manage-blog":
+      return <BlogPanel pendingAction={pendingAction} onConsumeAction={onConsumeAction} />;
+
+    case "manage-instructors":
+      return <InstructorsPanel />;
 
     case "manage-users":
       return <UsersPanel viewerId={viewer.id} />;

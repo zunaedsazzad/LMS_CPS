@@ -13,6 +13,10 @@ import {
 import * as React from "react";
 
 import { lockMessage } from "@/components/courses/curriculum/access";
+import {
+  AssessmentPreview,
+  PreviewPaperButton,
+} from "@/components/courses/curriculum/assessment-preview";
 import { AssessmentTaker } from "@/components/courses/curriculum/assessment-taker";
 import { itemTypeLabel } from "@/components/courses/curriculum/item-icon";
 import { Badge } from "@/components/ui/badge";
@@ -179,7 +183,7 @@ function ItemBody({
      * starting an attempt as themselves would put a staff row in the roster.
      */
     if (canManage) {
-      return <AssessmentPlacementSummary item={item} />;
+      return <AssessmentPlacementSummary item={item} courseId={courseId} />;
     }
     return (
       <AssessmentTaker
@@ -288,8 +292,26 @@ function DownloadPanel({ item, src }: { item: DisplayLessonItem; src: string }) 
  * an assessment needs to know what they placed, and the one thing they must not
  * be able to do here is sit it.
  */
-function AssessmentPlacementSummary({ item }: { item: DisplayLessonItem }) {
+function AssessmentPlacementSummary({
+  item,
+  courseId,
+}: {
+  item: DisplayLessonItem;
+  courseId: string;
+}) {
   const config = item.placementConfig;
+  const [previewing, setPreviewing] = React.useState(false);
+
+  if (previewing) {
+    return (
+      <AssessmentPreview
+        itemId={item.documentId}
+        courseId={courseId}
+        title={item.displayTitle}
+        onBack={() => setPreviewing(false)}
+      />
+    );
+  }
 
   const rows: [string, string][] = [
     ["Type", item.assessmentMode === "assignment" ? "Assignment" : "Exam"],
@@ -324,6 +346,13 @@ function AssessmentPlacementSummary({ item }: { item: DisplayLessonItem }) {
           </div>
         ))}
       </dl>
+
+      {/*
+       * Reading the paper is the thing staff actually came here to do, and
+       * before this it was only reachable by sitting it. The preview creates no
+       * attempt — see `assessment-preview.tsx`.
+       */}
+      <PreviewPaperButton onClick={() => setPreviewing(true)} />
     </div>
   );
 }

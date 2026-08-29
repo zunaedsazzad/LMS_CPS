@@ -57,6 +57,32 @@ export function badRequest(message: string) {
   return new ApiError(400, message);
 }
 
+/**
+ * Re-raises a Strapi refusal carrying **its own** message.
+ *
+ * `handler` below deliberately withholds upstream bodies, because a generic
+ * Strapi error can name internal collections. That caution is wrong for the
+ * handful of purpose-built endpoints whose refusals we author ourselves — a
+ * learner told "Request refused." instead of "You are already enrolled in this
+ * course" has nothing to act on. Use this ONLY where the CMS handler is one of
+ * ours and its messages are written for a human.
+ *
+ * 5xx is never forwarded: an upstream stack trace is not a user-facing message.
+ */
+export function forwardStrapiError(error: unknown, fallback: string): never {
+  if (error instanceof StrapiError && error.status >= 400 && error.status < 500) {
+    let message: string | null = null;
+    try {
+      const parsed = JSON.parse(error.body) as { error?: { message?: unknown } };
+      if (typeof parsed.error?.message === "string") message = parsed.error.message;
+    } catch {
+      // A non-JSON body means Strapi refused before its own error formatter ran.
+    }
+    throw new ApiError(error.status, message ?? fallback);
+  }
+  throw error;
+}
+
 export async function requireViewer(): Promise<RequestViewer> {
   const viewer = await getViewer();
   if (!viewer) throw unauthorized();

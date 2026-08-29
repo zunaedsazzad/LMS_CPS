@@ -17,9 +17,10 @@ import type { Context } from 'koa';
 
 import { isQuestionType, normalizeQuestion } from '../../../lib/assessment-content';
 import { loadQuestions } from '../../../lib/attempts';
+import { refuse } from '../../../lib/guards';
 import { appendKey, keyForMove } from '../../../lib/sort-order';
 
-const { ValidationError, NotFoundError, ForbiddenError } = errors;
+const { ValidationError, NotFoundError } = errors;
 
 const RETURN_FIELDS = [
   'questionType',
@@ -121,7 +122,7 @@ export default factories.createCoreController(
       // Refused outright rather than silently ignored: a client that thought it
       // was converting a question needs to hear that it did not.
       if (body.questionType !== undefined && body.questionType !== existing.questionType) {
-        throw new ForbiddenError('A question cannot change type — delete it and add another');
+        throw refuse('A question cannot change type — delete it and add another');
       }
 
       // Re-normalised as a whole, from the incoming value where one was sent and

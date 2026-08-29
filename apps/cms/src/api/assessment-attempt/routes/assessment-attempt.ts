@@ -21,6 +21,14 @@ export default {
       config: { policies: ['global::is-authenticated'] },
     },
     {
+      // Staff read the paper here instead of sitting it. Same projection as a
+      // taker's, so the key still cannot leave; no row is written.
+      method: 'GET',
+      path: '/lesson-items/:documentId/preview',
+      handler: 'assessment-attempt.preview',
+      config: { policies: ['global::is-authenticated'] },
+    },
+    {
       method: 'PUT',
       path: '/assessment-attempts/:documentId/responses',
       handler: 'assessment-attempt.saveResponse',

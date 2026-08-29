@@ -13,10 +13,11 @@ import type { Core } from "@strapi/strapi";
 import { errors } from "@strapi/utils";
 import type { Context } from "koa";
 
-import { requireCourseCapability } from "../../../lib/guards";
+import { getViewer, refuse, requireCourseCapability } from "../../../lib/guards";
+import { managedCourseFilter } from "../../../lib/permissions";
 import { appendKey, keyForMove, sortByOrder } from "../../../lib/sort-order";
 
-const { ValidationError, NotFoundError, ForbiddenError } = errors;
+const { ValidationError, NotFoundError } = errors;
 
 /** Resolves the lesson and asserts it belongs to `courseDocumentId`. */
 async function bindLesson(
@@ -72,6 +73,42 @@ function readDate(value: unknown): string | null | undefined {
 export default factories.createCoreController(
   "api::lesson-item.lesson-item",
   ({ strapi }) => ({
+    /**
+     * `GET /lesson-items` — narrowed to the courses this caller manages.
+     *
+     * This is where `isHidden`, `scheduledDate` and the file URL live, so an
+     * unnarrowed read hands an instructor every other course's staff-only
+     * material. The mutating paths already resolve the capability per course.
+     */
+    async find(ctx: Context) {
+      const scope = await managedCourseFilter(strapi, getViewer(ctx));
+      if (scope) {
+        const query = ctx.query as Record<string, unknown>;
+        query.filters = query.filters ? { $and: [query.filters, scope] } : scope;
+      }
+      return super.find(ctx);
+    },
+
+    /** `GET /lesson-items/:id` — 404s on an item outside the caller's courses. */
+    async findOne(ctx: Context) {
+      const documentId = ctx.params.id as string | undefined;
+      if (!documentId) throw new NotFoundError("Item not found");
+
+      const scope = await managedCourseFilter(strapi, getViewer(ctx));
+      if (scope) {
+        const matches = await strapi
+          .documents("api::lesson-item.lesson-item")
+          .findMany({
+            filters: { $and: [{ documentId }, scope] },
+            fields: ["documentId"],
+            limit: 1,
+          });
+        if (matches.length === 0) throw new NotFoundError("Item not found");
+      }
+
+      return super.findOne(ctx);
+    },
+
     /** `POST /lesson-items` — places a library file or an assessment. */
     async create(ctx: Context) {
       const body =
@@ -186,7 +223,7 @@ export default factories.createCoreController(
       // Write-once, so a request naming it is refused outright rather than
       // having the field quietly dropped.
       if (body.assessmentMode !== undefined) {
-        throw new ForbiddenError(
+        throw refuse(
           "An assessment placement cannot change between exam and assignment",
         );
       }

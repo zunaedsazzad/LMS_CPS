@@ -41,10 +41,10 @@ import {
   type Placement,
 } from '../../../lib/attempts';
 import { loadCompletedItemIds, loadLessonTree, shapeCurriculum } from '../../../lib/curriculum';
-import { requireViewer } from '../../../lib/guards';
+import { refuse, requireViewer } from '../../../lib/guards';
 import { getCoursePermissions } from '../../../lib/permissions';
 
-const { ValidationError, NotFoundError, ForbiddenError } = errors;
+const { ValidationError, NotFoundError } = errors;
 
 const COURSE_ACCESS_FIELDS = [
   'privacy',
@@ -73,7 +73,7 @@ async function assertItemOpen(
   strapi: Core.Strapi,
   ctx: Context,
   placement: Placement
-): Promise<{ userId: string }> {
+): Promise<{ userId: string; isCourseStaff: boolean }> {
   const viewer = requireViewer(ctx);
   if (!placement.courseId) throw new NotFoundError('This item is not attached to a course');
 
@@ -102,9 +102,9 @@ async function assertItemOpen(
     .find((candidate) => candidate.documentId === placement.itemId);
 
   if (!item) throw new NotFoundError('Item not found');
-  if (!item.canAccess) throw new ForbiddenError('You do not have access to this item');
+  if (!item.canAccess) throw refuse('You do not have access to this item');
 
-  return { userId: viewer.id };
+  return { userId: viewer.id, isCourseStaff: permissions.isCourseStaff };
 }
 
 /** The attempt this user holds on this placement, if any. */
@@ -179,18 +179,33 @@ export default factories.createCoreController(
         throw new NotFoundError('This item is not an assessment');
       }
 
-      const { userId } = await assertItemOpen(strapi, ctx, placement);
+      const { userId, isCourseStaff } = await assertItemOpen(strapi, ctx, placement);
+
+      /*
+       * ⚠️ Staff do not sit assessments; they preview them.
+       *
+       * The access ladder above admits an admin, a Content Manager and an
+       * assigned instructor — correctly, because they must be able to READ the
+       * item. Letting that reach here made them takers: a real attempt row, a
+       * running timer, a place in the marker's queue and a score against the
+       * cohort's average. `preview` below gives them the paper without any of
+       * that, and this is the line that keeps the two apart.
+       */
+      if (isCourseStaff) {
+        throw refuse('Staff preview assessments; they do not sit them');
+      }
+
       const now = Date.now();
 
       if (placement.scheduledDate && now < new Date(placement.scheduledDate).getTime()) {
-        throw new ForbiddenError('This assessment is not open yet');
+        throw refuse('This assessment is not open yet');
       }
       if (
         placement.submissionEndsAt &&
         now > new Date(placement.submissionEndsAt).getTime() &&
         !placement.config.allowLate
       ) {
-        throw new ForbiddenError('The submission window has closed');
+        throw refuse('The submission window has closed');
       }
 
       const existing = await findAttempt(strapi, itemId, userId);
@@ -199,7 +214,7 @@ export default factories.createCoreController(
           ctx.body = { data: await takerView(strapi, existing, placement), meta: { resumed: true } };
           return;
         }
-        throw new ForbiddenError('You have already attempted this assessment');
+        throw refuse('You have already attempted this assessment');
       }
 
       const snapshot = await buildSnapshot(strapi, placement.assessmentId, placement.config.shuffleQuestions);
@@ -261,6 +276,59 @@ export default factories.createCoreController(
       ctx.body = { data: await takerView(strapi, created, placement), meta: { resumed: false } };
     },
 
+    /**
+     * `GET /lesson-items/:documentId/preview` — the paper, for staff.
+     *
+     * ⚠️ Writes nothing. No attempt row, no timer, no responses, no place in
+     * anyone's marking queue — which is the whole point: a preview that created
+     * an attempt would put the person who set the paper into the cohort they
+     * are measuring.
+     *
+     * Gated on `curriculum.manage` OR `grading.manage` for this course, because
+     * the two reasons to read a paper before a student does are having written
+     * it and having to mark it. It runs the SAME `buildSnapshot` a real attempt
+     * runs, so what staff see is what a student will get — but the projection is
+     * also the same, so `scoringKey` and per-question `feedback` still never
+     * leave the CMS. Staff read the key through the builder or the grading
+     * endpoints, both of which say so in their own names.
+     *
+     * Question order is authored order, never shuffled: a preview is for
+     * checking the paper, and a random order makes two reads of it disagree.
+     */
+    async preview(ctx: Context) {
+      const itemId = ctx.params.documentId as string;
+      const placement = await loadPlacement(strapi, itemId);
+      if (!placement || placement.itemType !== 'assessment' || !placement.assessmentId) {
+        throw new NotFoundError('This item is not an assessment');
+      }
+      if (!placement.courseId) throw new NotFoundError('This item is not attached to a course');
+
+      const viewer = requireViewer(ctx);
+      const permissions = await getCoursePermissions(strapi, viewer, placement.courseId);
+      if (
+        !permissions.capabilities['curriculum.manage'] &&
+        !permissions.capabilities['grading.manage']
+      ) {
+        throw refuse('You cannot preview this assessment');
+      }
+
+      const snapshot = await buildSnapshot(strapi, placement.assessmentId, false);
+      if (!snapshot) throw new NotFoundError('Assessment content not found');
+
+      ctx.body = {
+        data: {
+          preview: true,
+          title: snapshot.title,
+          mode: placement.mode,
+          submissionEndsAt: placement.submissionEndsAt,
+          timeLimitMinutes: placement.config.timeLimitMinutes ?? null,
+          totalQuestions: snapshot.questions.length,
+          maxPoints: Number(maxPointsOf(snapshot)),
+          questions: snapshot.questions.map(projectQuestionForTaker),
+        },
+      };
+    },
+
     /** `GET /lesson-items/:documentId/attempt` — the caller's attempt, if they have one. */
     async current(ctx: Context) {
       const itemId = ctx.params.documentId as string;
@@ -300,11 +368,11 @@ export default factories.createCoreController(
 
       if (!attempt || attempt.userId !== viewer.id) throw new NotFoundError('Attempt not found');
       if (attempt.status !== 'in_progress') {
-        throw new ForbiddenError('This attempt is already submitted');
+        throw refuse('This attempt is already submitted');
       }
       if (isExpired(attempt)) {
         await finalizeAttempt(strapi, attemptId, 'submitted');
-        throw new ForbiddenError('Time is up — this attempt was submitted automatically');
+        throw refuse('Time is up — this attempt was submitted automatically');
       }
 
       const questionId = typeof body.questionId === 'string' ? body.questionId : '';
@@ -407,7 +475,7 @@ export default factories.createCoreController(
         .findOne({ documentId: attemptId, fields: [...ATTEMPT_FIELDS] })) as AttemptRow | null;
 
       if (!attempt || attempt.userId !== viewer.id) throw new NotFoundError('Attempt not found');
-      if (attempt.status !== 'in_progress') throw new ForbiddenError('Already submitted');
+      if (attempt.status !== 'in_progress') throw refuse('Already submitted');
 
       // A deliberate submit must be complete. Auto-expiry deliberately does not
       // apply this rule — running out of time is not the same act as choosing

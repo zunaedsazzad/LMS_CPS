@@ -100,6 +100,8 @@ export interface RosterProgressRow {
   userId: string;
   name: string | null;
   email: string | null;
+  /** The enrollment row, so the roster can pause or remove without a lookup. */
+  enrollmentId: string;
   enrollmentStatus: string;
   enrolledAt: string;
   totalItems: number;

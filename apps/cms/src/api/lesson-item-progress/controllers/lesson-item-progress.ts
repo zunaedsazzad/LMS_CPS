@@ -17,10 +17,10 @@ import { errors } from '@strapi/utils';
 import type { Context } from 'koa';
 
 import { loadCompletedItemIds, loadLessonTree, shapeCurriculum } from '../../../lib/curriculum';
-import { requireViewer } from '../../../lib/guards';
+import { refuse, requireViewer } from '../../../lib/guards';
 import { getCoursePermissions } from '../../../lib/permissions';
 
-const { NotFoundError, ForbiddenError } = errors;
+const { NotFoundError } = errors;
 
 const COURSE_ACCESS_FIELDS = [
   'privacy',
@@ -81,7 +81,7 @@ async function resolveItem(strapi: Core.Strapi, ctx: Context, itemId: string) {
     .find((candidate) => candidate.documentId === itemId);
 
   if (!shapedItem) throw new NotFoundError('Item not found');
-  if (!shapedItem.canAccess) throw new ForbiddenError('You do not have access to this item');
+  if (!shapedItem.canAccess) throw refuse('You do not have access to this item');
 
   return { viewer, courseId, itemType: item.itemType as 'file' | 'assessment', permissions };
 }
@@ -104,7 +104,7 @@ export default factories.createCoreController(
       const { viewer, courseId, itemType, permissions } = await resolveItem(strapi, ctx, itemId);
 
       if (itemType === 'assessment') {
-        throw new ForbiddenError('An assessment is completed by submitting it');
+        throw refuse('An assessment is completed by submitting it');
       }
       // Staff have no progress of their own to record; an instructor browsing
       // their own course must not appear on its roster as a learner.

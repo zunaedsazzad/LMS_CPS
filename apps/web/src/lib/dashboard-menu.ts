@@ -6,11 +6,13 @@ import {
   ClipboardPen,
   CircleUser,
   FileStack,
+  FileText,
   GraduationCap,
   Layers,
   Library,
   LayoutDashboard,
   ListChecks,
+  Newspaper,
   Plus,
   Shield,
   SquareLibrary,
@@ -35,6 +37,8 @@ export const MENU_ITEM_IDS = [
   "manage-students",
   "students-by-course",
   "contents",
+  "blog-group",
+  "manage-blog",
   "assessments-group",
   "assessment-management",
   "exam-grading",
@@ -62,7 +66,12 @@ export function isMenuItemId(value: string): value is MenuItemId {
  * never survive in `?section=` — a transient form is not a place you can be
  * linked back to.
  */
-export const MENU_ACTION_IDS = ["create-course", "create-batch", "invite-student"] as const;
+export const MENU_ACTION_IDS = [
+  "create-course",
+  "create-batch",
+  "invite-student",
+  "create-post",
+] as const;
 export type MenuActionId = (typeof MENU_ACTION_IDS)[number];
 
 type Icon = typeof LayoutDashboard;
@@ -113,6 +122,32 @@ const ACCOUNT_GROUP: MenuItem = {
       label: "Profile",
       icon: CircleUser,
       description: "Your name, bio and account details.",
+    },
+  ],
+};
+
+/**
+ * The blog, shared verbatim by the Admin and Content Manager navs.
+ *
+ * One constant rather than two copies because the two roles hold it on exactly
+ * the same terms — the blog is the platform's own voice, and there is no
+ * per-course anything to narrow it by. An Instructor never sees this, however
+ * many courses they staff.
+ */
+const BLOG_GROUP: MenuItem = {
+  id: "blog-group",
+  label: "Blog",
+  icon: Newspaper,
+  description: "Articles on the public site.",
+  actions: [
+    { id: "create-post", label: "Write a post", icon: Plus, targetItemId: "manage-blog" },
+  ],
+  children: [
+    {
+      id: "manage-blog",
+      label: "Manage posts",
+      icon: FileText,
+      description: "Write, schedule, publish and archive posts.",
     },
   ],
 };
@@ -192,6 +227,7 @@ function adminItems(): MenuItem[] {
       icon: FileStack,
       description: "Files uploaded once and placed into any lesson.",
     },
+    BLOG_GROUP,
     {
       // Authoring and marking are one job seen from two ends, so they share a
       // group rather than sitting as unrelated top-level rows.
@@ -245,10 +281,12 @@ function adminItems(): MenuItem[] {
 }
 
 /**
- * A Content Manager's nav is the admin one minus everything about people.
+ * A Content Manager's nav is the admin one minus everything that ACTS on
+ * people.
  *
- * No students, no staff, no users, no grading. They create and shape content;
- * who may see it and how it is marked are somebody else's decisions.
+ * They see how learners are getting on — a fact about the material they own —
+ * but there is no staff, no users, no grading, and no `invite-student` action:
+ * reading a roster is not the same authority as changing who is on it.
  */
 function contentManagerItems(): MenuItem[] {
   return [
@@ -293,6 +331,28 @@ function contentManagerItems(): MenuItem[] {
       ],
     },
     {
+      // Read-only. No `invite-student` action here, unlike the admin's copy of
+      // this group — a Content Manager sees the roster, they do not set it.
+      id: "students-group",
+      label: "Students",
+      icon: GraduationCap,
+      description: "How learners are getting on with the material.",
+      children: [
+        {
+          id: "students-by-course",
+          label: "By course",
+          icon: BookOpen,
+          description: "The roster of one course at a time.",
+        },
+        {
+          id: "manage-students",
+          label: "All students",
+          icon: UsersRound,
+          description: "Every learner on the platform.",
+        },
+      ],
+    },
+    {
       id: "contents",
       label: "Content library",
       icon: FileStack,
@@ -304,6 +364,7 @@ function contentManagerItems(): MenuItem[] {
       icon: ListChecks,
       description: "Author quizzes and place them into lessons.",
     },
+    BLOG_GROUP,
     ACCOUNT_GROUP,
   ];
 }

@@ -10,7 +10,26 @@ import {
   type Viewer,
 } from './permissions';
 
-const { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError } = errors;
+const { UnauthorizedError, PolicyError, NotFoundError, ValidationError } = errors;
+
+/**
+ * A 403 whose message actually reaches the caller.
+ *
+ * ⚠️ **Never throw a bare `ForbiddenError` for anything a person should read.**
+ *
+ * Strapi wraps every content-api route in an authorize middleware that catches
+ * `ForbiddenError` anywhere below it — policies and controller alike — and
+ * replaces it with a flat `ctx.forbidden()`, whose body says only "Forbidden".
+ * `PolicyError` is the documented exception: its own source comments call it
+ * "an exception to throw a publicly visible message in the API". See
+ * `@strapi/core/dist/services/server/compose-endpoint.js`.
+ *
+ * So a refusal thrown the obvious way is silently reduced to a word, and the
+ * only way to tell a learner *why* they cannot enrol is this class.
+ */
+export function refuse(message: string): InstanceType<typeof PolicyError> {
+  return new PolicyError(message);
+}
 
 /**
  * The credentials the auth strategy attached, or null for an anonymous caller.
@@ -39,7 +58,7 @@ const ROLE_RANK: Record<UserRole, number> = {
 export function requireRole(ctx: Context, floor: UserRole): Viewer {
   const viewer = requireViewer(ctx);
   if (ROLE_RANK[viewer.role] < ROLE_RANK[floor]) {
-    throw new ForbiddenError(`Requires the ${floor} role`);
+    throw refuse(`Requires the ${floor} role`);
   }
   return viewer;
 }
@@ -52,14 +71,14 @@ export function requireRole(ctx: Context, floor: UserRole): Viewer {
 export function requireOneOfRoles(ctx: Context, roles: UserRole[]): Viewer {
   const viewer = requireViewer(ctx);
   if (!roles.includes(viewer.role)) {
-    throw new ForbiddenError(`Requires one of: ${roles.join(', ')}`);
+    throw refuse(`Requires one of: ${roles.join(', ')}`);
   }
   return viewer;
 }
 
 export function requireAdmin(ctx: Context): Viewer {
   const viewer = requireViewer(ctx);
-  if (viewer.role !== 'admin') throw new ForbiddenError('Requires the admin role');
+  if (viewer.role !== 'admin') throw refuse('Requires the admin role');
   return viewer;
 }
 
@@ -76,7 +95,7 @@ export async function requireGlobalCapability(
 ): Promise<Viewer> {
   const viewer = requireViewer(ctx);
   if (!(await hasGlobalCapability(strapi, viewer, capability))) {
-    throw new ForbiddenError(`Requires the "${capability}" capability`);
+    throw refuse(`Requires the "${capability}" capability`);
   }
   return viewer;
 }
@@ -107,7 +126,7 @@ export async function requireCourse(
         ? permissions.isEnrolled
         : permissions.hasValidAccess;
 
-  if (!passes) throw new ForbiddenError('You do not have access to this course');
+  if (!passes) throw refuse('You do not have access to this course');
   return permissions;
 }
 
@@ -123,7 +142,7 @@ export async function requireCourseCapability(
   const permissions = await getCoursePermissions(strapi, viewer, courseDocumentId);
 
   if (!permissions.capabilities[capability]) {
-    throw new ForbiddenError(`Requires the "${capability}" capability on this course`);
+    throw refuse(`Requires the "${capability}" capability on this course`);
   }
   return permissions;
 }

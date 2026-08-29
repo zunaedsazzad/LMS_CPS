@@ -22,6 +22,7 @@ export interface NavLink {
 export const MAIN_NAV: NavLink[] = [
   { label: "Home", href: "/" },
   { label: "Courses", href: "/courses" },
+  { label: "Blog", href: "/blog" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];

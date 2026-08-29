@@ -247,11 +247,54 @@ export function canManageUsers(role: UserRole): boolean {
   return role === "admin";
 }
 
+/**
+ * Who may READ another person's progress, by role alone.
+ *
+ * A Content Manager is here and holds no capability that put them there: seeing
+ * how a cohort is getting on is a fact about the material, and they own the
+ * material. Deliberately NOT expressed by adding `grading.manage` to their set,
+ * which would also open marking, result publication and the roster's writes.
+ *
+ * An instructor is absent because their answer is not role-shaped — they see
+ * the courses they staff with `grading.manage` and nothing else, which needs a
+ * course in scope.
+ */
+export function canViewStudentProgress(role: UserRole): boolean {
+  return role === "admin" || role === "content_manager";
+}
+
 /** Assigning staff is a platform-membership decision, never a course capability. */
 export function canManageCourseStaff(role: UserRole): boolean {
   return role === "admin";
 }
 
+/**
+ * Whether to OFFER the enrol-by-hand control, not whether a request may make
+ * one — Strapi decides that, per course, on `enrollments.manage`.
+ *
+ * Admin only, and narrower than the real rule on purpose. An instructor may
+ * hold `enrollments.manage` on a course, but the roster screen is reached
+ * through `grading.manage` and does not resolve the other key, so offering them
+ * a button that would 403 about half the time is worse than not offering it.
+ * A Content Manager reads the roster and never sets it.
+ */
+export function canEnrolStudents(role: UserRole): boolean {
+  return role === "admin";
+}
+
 export function canCreateCourse(role: UserRole): boolean {
+  return role === "admin" || role === "content_manager";
+}
+
+/**
+ * Who may write the blog.
+ *
+ * Flat, like `canCreateCourse`, and never a role floor: an Instructor must not
+ * inherit the blog from sitting below a Content Manager in some ordering. The
+ * blog is the platform's own voice rather than a course's, which is exactly why
+ * it is the one authoring surface an instructor does not reach, however many
+ * courses they staff.
+ */
+export function canManageBlog(role: UserRole): boolean {
   return role === "admin" || role === "content_manager";
 }

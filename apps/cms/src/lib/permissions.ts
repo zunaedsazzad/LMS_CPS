@@ -286,6 +286,60 @@ export async function staffedCourseIds(
     .filter((id): id is string => Boolean(id));
 }
 
+/** A predicate that is false for every row. `documentId` is never null. */
+const NEVER_MATCHES = { documentId: { $null: true } } as const;
+
+/**
+ * A filter narrowing a course-scoped collection to what this viewer manages, or
+ * `null` when they manage everything.
+ *
+ * Curriculum routes are gated by `can-author-content`, which is a PLATFORM
+ * check — it proves the caller authors content *somewhere*. Every mutating
+ * handler follows it with a per-course capability check, but the generated
+ * `find` / `findOne` have no such follow-up, so without this an instructor
+ * staffing one course could list every other course's lessons and items,
+ * including the hidden ones and their file URLs.
+ *
+ * Admins and Content Managers hold their capabilities on every course, so they
+ * are not narrowed. Students never reach these routes at all.
+ */
+export async function managedCourseFilter(
+  strapi: Core.Strapi,
+  viewer: Viewer | null
+): Promise<Record<string, unknown> | null> {
+  if (!viewer) return NEVER_MATCHES;
+  if (viewer.role === 'admin' || viewer.role === 'content_manager') return null;
+  if (viewer.role !== 'instructor') return NEVER_MATCHES;
+
+  const ids = await staffedCourseIds(strapi, viewer, 'curriculum.manage');
+  // Strapi silently DROPS an empty `$in` and would list everything, so the
+  // no-courses case needs a predicate that is false rather than absent.
+  if (ids.length === 0) return NEVER_MATCHES;
+  return { course: { documentId: { $in: ids } } };
+}
+
+/**
+ * The courses this learner is on, whatever the enrollment's state.
+ *
+ * Deliberately not filtered to `active`: a paused learner is still on the
+ * roster and must keep seeing the course exists, or the UI has no way to
+ * explain why they cannot open it.
+ */
+export async function enrolledCourseIds(
+  strapi: Core.Strapi,
+  userId: string
+): Promise<string[]> {
+  const rows = await strapi.documents('api::course-enrollment.course-enrollment').findMany({
+    filters: { userId, status: { $ne: 'removed' } },
+    fields: ['courseDocumentId'],
+    limit: 500,
+  });
+
+  return rows
+    .map((row) => (row as { courseDocumentId?: string }).courseDocumentId)
+    .filter((id): id is string => Boolean(id));
+}
+
 /** The union of an instructor's capabilities across every course they staff. */
 export async function staffedCapabilityUnion(
   strapi: Core.Strapi,

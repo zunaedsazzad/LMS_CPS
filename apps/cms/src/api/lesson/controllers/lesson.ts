@@ -10,7 +10,8 @@ import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 import type { Context } from 'koa';
 
-import { requireCourseCapability } from '../../../lib/guards';
+import { getViewer, requireCourseCapability } from '../../../lib/guards';
+import { managedCourseFilter } from '../../../lib/permissions';
 import { appendKey, keyForMove, sortByOrder } from '../../../lib/sort-order';
 
 const { ValidationError, NotFoundError } = errors;
@@ -27,6 +28,41 @@ async function courseOf(strapi: Core.Strapi, lessonId: string) {
 }
 
 export default factories.createCoreController('api::lesson.lesson', ({ strapi }) => ({
+  /**
+   * `GET /lessons` — narrowed to the courses this caller manages.
+   *
+   * The route policy is platform-level (`curriculum.manage` on ANY course), so
+   * without this an instructor staffing one course could list every other
+   * course's lessons. Mutations already resolve the capability per course; this
+   * gives the reads the same boundary.
+   */
+  async find(ctx: Context) {
+    const scope = await managedCourseFilter(strapi, getViewer(ctx));
+    if (scope) {
+      const query = ctx.query as Record<string, unknown>;
+      query.filters = query.filters ? { $and: [query.filters, scope] } : scope;
+    }
+    return super.find(ctx);
+  },
+
+  /** `GET /lessons/:id` — 404s on a lesson outside the caller's courses. */
+  async findOne(ctx: Context) {
+    const documentId = ctx.params.id as string | undefined;
+    if (!documentId) throw new NotFoundError('Lesson not found');
+
+    const scope = await managedCourseFilter(strapi, getViewer(ctx));
+    if (scope) {
+      const matches = await strapi.documents('api::lesson.lesson').findMany({
+        filters: { $and: [{ documentId }, scope] },
+        fields: ['documentId'],
+        limit: 1,
+      });
+      if (matches.length === 0) throw new NotFoundError('Lesson not found');
+    }
+
+    return super.findOne(ctx);
+  },
+
   /** `POST /lessons` — appends to the end of the course's list. */
   async create(ctx: Context) {
     const body = (ctx.request.body as { data?: { name?: unknown; course?: unknown } })?.data ?? {};

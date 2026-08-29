@@ -8,6 +8,7 @@ import {
   Search,
   Target,
   TrendingUp,
+  UserPlus,
   Users,
 } from "lucide-react";
 import * as React from "react";
@@ -20,27 +21,83 @@ import {
   PanelShell,
 } from "@/components/dashboard/panel-shell";
 import { ProgressWorkspace } from "@/components/dashboard/panels/progress-workspace";
+import { Pagination } from "@/components/dashboard/panels/users-panel";
+import { EnrolStudentDialog } from "@/components/students/enrol-student-dialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiGet, queryString } from "@/lib/api-client";
+import type { MenuActionId, PendingAction } from "@/lib/dashboard-menu";
 import { useAsyncData, useDebounced } from "@/lib/hooks";
 import type { RosterProgressRow } from "@/lib/progress";
 import type { CourseCardData } from "@/lib/types";
 import { cn, formatDate } from "@/lib/utils";
 
 /**
- * Students, seen by staff.
+ * Which learners this panel is about.
  *
- * Two depths: pick a course, then a learner. Course-first rather than a flat
- * platform roster, because "how is this course going" is the question staff
- * actually open this with — and because an instructor's reach IS a set of
- * courses, so the first screen is already the boundary of what they may see.
+ * `by-course` is course-first — pick a course, then a learner — because "how is
+ * this course going" is what staff open it with, and because an instructor's
+ * reach IS a set of courses, so the first screen is already the boundary of
+ * what they may see.
+ *
+ * `platform` is the flat roster: every learner, whatever they are enrolled in.
+ * It exists only for Admins and Content Managers, who have no such boundary,
+ * and it answers a different question — "who is here", not "how is this course
+ * going". Both drill into the same `ProgressWorkspace`.
  */
-export function StudentsPanel() {
+export type StudentsScope = "by-course" | "platform";
+
+export function StudentsPanel({
+  scope = "by-course",
+  canEnrol = false,
+  pendingAction = null,
+  onConsumeAction,
+}: {
+  scope?: StudentsScope;
+  canEnrol?: boolean;
+  pendingAction?: PendingAction | null;
+  onConsumeAction?: (id: MenuActionId) => void;
+}) {
   const [courseId, setCourseId] = React.useState<string | null>(null);
   const [courseName, setCourseName] = React.useState<string>("");
-  const [student, setStudent] = React.useState<RosterProgressRow | null>(null);
+  const [student, setStudent] = React.useState<OpenStudent | null>(null);
+  const [enrolling, setEnrolling] = React.useState(false);
+  const [reloadKey, setReloadKey] = React.useState(0);
 
-  if (student && courseId) {
+  /*
+   * The nav's "Add a student" command arrives as a one-shot signal carrying a
+   * monotonic nonce, so running it twice in a row still registers and an
+   * unrelated re-render cannot reopen the dialog. Same shape as the courses
+   * panel's create command.
+   */
+  const [handledNonce, setHandledNonce] = React.useState(0);
+  const pendingNonce =
+    pendingAction?.id === "invite-student" && canEnrol ? pendingAction.nonce : 0;
+
+  if (pendingNonce > handledNonce) {
+    // A render-phase update, which React applies before committing — the panel
+    // opens with the dialog already showing rather than flashing without it.
+    setHandledNonce(pendingNonce);
+    setEnrolling(true);
+  }
+
+  React.useEffect(() => {
+    if (pendingNonce > 0 && pendingNonce === handledNonce) onConsumeAction?.("invite-student");
+  }, [pendingNonce, handledNonce, onConsumeAction]);
+
+  const reload = React.useCallback(() => setReloadKey((key) => key + 1), []);
+
+  const dialog = canEnrol ? (
+    <EnrolStudentDialog
+      open={enrolling}
+      courseId={courseId}
+      courseName={courseName}
+      onOpenChange={setEnrolling}
+      onEnrolled={reload}
+    />
+  ) : null;
+
+  if (student) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="border-b border-border bg-surface-panel px-3 py-2">
@@ -50,7 +107,7 @@ export function StudentsPanel() {
             className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-text-subtle transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            {courseName || "Roster"}
+            {student.backLabel}
           </button>
         </div>
         <div className="min-h-0 flex-1">
@@ -64,25 +121,70 @@ export function StudentsPanel() {
     );
   }
 
+  if (scope === "platform") {
+    return (
+      <>
+        <PlatformRoster
+          reloadKey={reloadKey}
+          canEnrol={canEnrol}
+          onEnrol={() => setEnrolling(true)}
+          onOpen={(row) =>
+            setStudent({
+              userId: row.userId,
+              name: row.name,
+              email: row.email,
+              backLabel: "All students",
+            })
+          }
+        />
+        {dialog}
+      </>
+    );
+  }
+
   if (courseId) {
     return (
-      <Roster
-        courseId={courseId}
-        courseName={courseName}
-        onBack={() => setCourseId(null)}
-        onOpen={setStudent}
-      />
+      <>
+        <Roster
+          key={`${courseId}:${reloadKey}`}
+          courseId={courseId}
+          courseName={courseName}
+          canEnrol={canEnrol}
+          onEnrol={() => setEnrolling(true)}
+          onBack={() => setCourseId(null)}
+          onOpen={(row) =>
+            setStudent({
+              userId: row.userId,
+              name: row.name,
+              email: row.email,
+              backLabel: courseName || "Roster",
+            })
+          }
+        />
+        {dialog}
+      </>
     );
   }
 
   return (
-    <CoursePicker
-      onPick={(course) => {
-        setCourseId(course.documentId);
-        setCourseName(course.name);
-      }}
-    />
+    <>
+      <CoursePicker
+        onPick={(course) => {
+          setCourseId(course.documentId);
+          setCourseName(course.name);
+        }}
+      />
+      {dialog}
+    </>
   );
+}
+
+/** Whoever the workspace is currently open on, and where "back" goes. */
+interface OpenStudent {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  backLabel: string;
 }
 
 function CoursePicker({ onPick }: { onPick: (course: CourseCardData) => void }) {
@@ -167,14 +269,167 @@ function CoursePicker({ onPick }: { onPick: (course: CourseCardData) => void }) 
   );
 }
 
+const PLATFORM_PAGE_SIZE = 20;
+
+interface PlatformStudentRow {
+  userId: string;
+  name: string | null;
+  email: string;
+  joinedAt: string;
+  enrollments: number;
+  active: number;
+}
+
+/**
+ * Every learner on the platform, whatever they are enrolled in.
+ *
+ * There is no "last active" column, and its absence is deliberate: the newest
+ * progress row per learner is not something the CMS's REST layer can produce
+ * for a page of them, and the plausible shortcuts all report the quietest
+ * people as never active — the single most misleading thing this list could
+ * say. Opening a learner answers it properly, with a heatmap and a feed.
+ */
+function PlatformRoster({
+  reloadKey,
+  canEnrol,
+  onEnrol,
+  onOpen,
+}: {
+  reloadKey: number;
+  canEnrol: boolean;
+  onEnrol: () => void;
+  onOpen: (student: PlatformStudentRow) => void;
+}) {
+  const [query, setQuery] = React.useState({ search: "", page: 1 });
+  const debouncedSearch = useDebounced(query.search);
+
+  const params = { search: debouncedSearch, page: query.page, pageSize: PLATFORM_PAGE_SIZE };
+  const { data, error, loading, staleData } = useAsyncData(
+    `platform-students:${reloadKey}:${JSON.stringify(params)}`,
+    () =>
+      apiGet<{ data: PlatformStudentRow[]; meta: { total: number } }>(
+        `/api/students${queryString(params)}`,
+      ),
+    "Could not load the roster.",
+  );
+
+  const shown = data ?? staleData;
+  const rows = shown?.data ?? [];
+  const total = shown?.meta.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PLATFORM_PAGE_SIZE));
+
+  if (error) return <PanelErrorState message={error} />;
+
+  return (
+    <PanelShell
+      scrollLocked={loading && rows.length === 0}
+      footer={
+        pageCount > 1 ? (
+          <Pagination
+            page={query.page}
+            pageCount={pageCount}
+            total={total}
+            onChange={(page) => setQuery((current) => ({ ...current, page }))}
+          />
+        ) : undefined
+      }
+    >
+      <div className="bg-card">
+        <BandHeading title="All students" icon={GraduationCap} count={total} />
+      </div>
+
+      <div className="sticky top-0 z-20 bg-surface-panel">
+        <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
+          <div className="relative min-w-40 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-text-subtle" />
+            <Input
+              value={query.search}
+              onChange={(event) =>
+                setQuery({ search: event.target.value, page: 1 })
+              }
+              placeholder="Search by name or email"
+              className="h-9 pl-8"
+            />
+          </div>
+          {canEnrol && (
+            <Button size="sm" variant="secondary" onClick={onEnrol} className="shrink-0">
+              <UserPlus className="h-3.5 w-3.5" />
+              Add a student
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {loading && rows.length === 0 ? (
+        <RowSkeletons />
+      ) : rows.length === 0 ? (
+        <PanelEmptyState
+          icon={GraduationCap}
+          title={debouncedSearch ? "Nobody matches" : "No students yet"}
+          hint={
+            debouncedSearch
+              ? "Try a different name or email."
+              : "Learners appear here as soon as they sign up."
+          }
+        />
+      ) : (
+        <ul>
+          {rows.map((row) => (
+            <li key={row.userId}>
+              <button
+                type="button"
+                onClick={() => onOpen(row)}
+                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors even:bg-surface-panel/50 hover:bg-accent/40"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-text-subtle uppercase">
+                  {(row.name ?? row.email).slice(0, 2)}
+                </span>
+
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-foreground">
+                    {row.name ?? "Unnamed"}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-text-subtle">
+                    {row.email} · joined {formatDate(row.joinedAt)}
+                  </span>
+                </span>
+
+                <span className="hidden w-32 shrink-0 text-right text-[11px] text-text-subtle sm:block">
+                  {row.enrollments === 0 ? (
+                    "Not enrolled anywhere"
+                  ) : (
+                    <>
+                      {row.enrollments} course{row.enrollments === 1 ? "" : "s"}
+                      {/* Paused sits on the roster without being admitted, so
+                          the two figures genuinely differ and only say so when
+                          they do. */}
+                      {row.active !== row.enrollments && ` · ${row.active} active`}
+                    </>
+                  )}
+                </span>
+
+                <ChevronRight className="h-4 w-4 shrink-0 text-text-subtle" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelShell>
+  );
+}
+
 function Roster({
   courseId,
   courseName,
+  canEnrol,
+  onEnrol,
   onBack,
   onOpen,
 }: {
   courseId: string;
   courseName: string;
+  canEnrol: boolean;
+  onEnrol: () => void;
   onBack: () => void;
   onOpen: (student: RosterProgressRow) => void;
 }) {
@@ -251,6 +506,12 @@ function Roster({
               className="h-9 pl-8"
             />
           </div>
+          {canEnrol && (
+            <Button size="sm" variant="secondary" onClick={onEnrol} className="shrink-0">
+              <UserPlus className="h-3.5 w-3.5" />
+              Add
+            </Button>
+          )}
         </div>
       </div>
 

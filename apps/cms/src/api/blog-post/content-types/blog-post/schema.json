@@ -1,0 +1,79 @@
+{
+  "kind": "collectionType",
+  "collectionName": "blog_posts",
+  "info": {
+    "singularName": "blog-post",
+    "pluralName": "blog-posts",
+    "displayName": "Blog Post",
+    "description": "An editorial post. Visibility is `status` + `liveAt`, not Strapi's draft system, because a scheduled post has to become visible on its own at a moment nobody is around to press a button for. The date is called `liveAt` and NOT `publishedAt`: that name is reserved by Strapi even when draftAndPublish is off, and it silently overwrites whatever you store with the row's creation time — which would publish every scheduled post the instant it was saved."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true,
+      "minLength": 3,
+      "maxLength": 255
+    },
+    "slug": {
+      "type": "uid",
+      "targetField": "title",
+      "required": true,
+      "maxLength": 120
+    },
+    "excerpt": {
+      "type": "text",
+      "maxLength": 320
+    },
+    "cover": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": ["images"]
+    },
+    "body": {
+      "type": "richtext"
+    },
+    "tags": {
+      "type": "json",
+      "default": []
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": ["draft", "scheduled", "published"],
+      "default": "draft",
+      "required": true
+    },
+    "liveAt": {
+      "type": "datetime"
+    },
+    "seoTitle": {
+      "type": "string",
+      "maxLength": 70
+    },
+    "seoDescription": {
+      "type": "text",
+      "maxLength": 200
+    },
+    "readingMinutes": {
+      "type": "integer",
+      "default": 1,
+      "min": 1
+    },
+    "authorUserId": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "archivedAt": {
+      "type": "datetime"
+    },
+    "category": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::blog-category.blog-category",
+      "inversedBy": "posts"
+    }
+  }
+}

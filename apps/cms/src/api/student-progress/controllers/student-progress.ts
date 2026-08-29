@@ -5,7 +5,13 @@
  * reads their own and nobody else's. An instructor reads a learner's progress
  * only for the courses they staff, and the response is narrowed to those courses
  * rather than refused wholesale — an instructor teaching one of a student's five
- * courses should see that one, not a 403 and not the other four.
+ * courses should see that one, not a 403 and not the other four. Admins and
+ * Content Managers read everything.
+ *
+ * Every handler in this file is a READ. That is what makes the Content Manager
+ * safe to admit: they gain the picture without gaining the marking, the result
+ * publication or the roster's write paths, all of which live behind
+ * `grading.manage` and `enrollments.manage` elsewhere.
  */
 import type { Core } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
@@ -24,10 +30,11 @@ import {
   type AttemptWithItem,
   type ProgressRow,
 } from '../../../lib/progress';
-import { requireCourseCapability, requireViewer } from '../../../lib/guards';
+import { canViewStudentProgress } from '../../../lib/capabilities';
+import { refuse, requireCourseCapability, requireViewer } from '../../../lib/guards';
 import { staffedCourseIds, type Viewer } from '../../../lib/permissions';
 
-const { ForbiddenError, NotFoundError } = errors;
+const { NotFoundError } = errors;
 
 /**
  * The courses this viewer may see THIS learner's progress in.
@@ -42,10 +49,10 @@ async function visibleCourseIds(
   studentId: string
 ): Promise<string[] | null> {
   if (viewer.id === studentId) return null;
-  if (viewer.role === 'admin') return null;
-  // A Content Manager holds content authority, not people authority — someone
-  // else's progress is a fact about a person.
-  if (viewer.role !== 'instructor') throw new ForbiddenError('You cannot view this progress');
+  // Admins and Content Managers see every course this learner is on. Read only:
+  // nothing here writes, and marking stays behind `grading.manage`.
+  if (canViewStudentProgress(viewer.role)) return null;
+  if (viewer.role !== 'instructor') throw refuse('You cannot view this progress');
 
   const staffed = await staffedCourseIds(strapi, viewer, 'grading.manage');
   const enrolled = await loadEnrolledCourseIds(strapi, studentId);
@@ -302,8 +309,16 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
    */
   async courseRoster(ctx: Context) {
     const courseId = ctx.params.documentId as string;
-    // Course-scoped, so an instructor reaches only their own courses' rosters.
-    await requireCourseCapability(strapi, ctx, courseId, 'grading.manage');
+    /*
+     * Admins and Content Managers hold this by role and short-circuit — asking
+     * the database whether an admin staffs a course is wasted work and a chance
+     * to get the answer wrong. Everyone else is course-scoped, so an instructor
+     * reaches only the rosters of courses they actually mark.
+     */
+    const viewer = requireViewer(ctx);
+    if (!canViewStudentProgress(viewer.role)) {
+      await requireCourseCapability(strapi, ctx, courseId, 'grading.manage');
+    }
 
     const [items, enrollments] = await Promise.all([
       loadItems(strapi, [courseId]),
@@ -311,7 +326,9 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         filters: { courseDocumentId: courseId, status: { $in: ['active', 'paused'] } },
         fields: ['userId', 'status', 'enrolledAt'],
         limit: 2000,
-      }) as Promise<{ userId: string; status: string; enrolledAt: string }[]>,
+      }) as Promise<
+        { documentId: string; userId: string; status: string; enrolledAt: string }[]
+      >,
     ]);
 
     const totalItems = items.length;
@@ -334,6 +351,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
 
       rows.push({
         userId: enrollment.userId,
+        // Carried so the roster can pause or remove a learner without a second
+        // lookup. Changing a status still needs `enrollments.manage`, which
+        // this endpoint does not grant — the id alone opens nothing.
+        enrollmentId: enrollment.documentId,
         enrollmentStatus: enrollment.status,
         enrolledAt: enrollment.enrolledAt,
         totalItems,

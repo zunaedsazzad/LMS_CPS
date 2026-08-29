@@ -1,7 +1,7 @@
 import "server-only";
 
 import { forbidden, requireViewer, type RequestViewer } from "@/lib/api";
-import { hasGlobalCapability } from "@/lib/permissions";
+import { canViewStudentProgress, hasGlobalCapability } from "@/lib/permissions";
 import type {
   ActivityEvent,
   ActivityMeta,
@@ -18,17 +18,18 @@ import { strapiFetch } from "@/lib/strapi";
 /**
  * Who may look at whose progress.
  *
- * Reading your own is always allowed. Reading someone else's needs
- * `grading.manage` somewhere, and the CMS then narrows the answer to the courses
- * this viewer actually staffs — so an instructor who teaches one of a student's
- * five courses sees that one rather than a refusal.
+ * Reading your own is always allowed. Admins and Content Managers hold it by
+ * role. An instructor needs `grading.manage` somewhere, and the CMS then
+ * narrows the answer to the courses they actually staff — so one who teaches
+ * one of a student's five courses sees that one rather than a refusal.
  *
- * A Content Manager fails this deliberately: content authority is not people
- * authority, and a progress record is a fact about a person.
+ * Every progress endpoint is a read, which is what makes the Content Manager
+ * safe here: they gain the picture, not the marking.
  */
 export async function requireProgressAccess(studentId: string): Promise<RequestViewer> {
   const viewer = await requireViewer();
   if (viewer.id === studentId) return viewer;
+  if (canViewStudentProgress(viewer.role)) return viewer;
 
   const union = viewer.role === "instructor" ? await staffedCapabilityUnion(viewer) : null;
   if (!hasGlobalCapability(viewer.role, "grading.manage", union)) {

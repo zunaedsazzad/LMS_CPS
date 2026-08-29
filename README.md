@@ -86,10 +86,13 @@ JWT's `role` claim.
 | Edit course settings | ✅ | ✅ | ⚙️ | ❌ |
 | Lessons, items, curriculum | ✅ | ✅ | ⚙️ | ❌ |
 | Content + assessment library | ✅ | ✅ | ⚙️ on ≥1 course | ❌ |
+| Write / manage blog posts | ✅ | ✅ | ❌ | ❌ |
+| View student progress | ✅ | ✅ read-only | ⚙️ | own only |
 | Grade submissions | ✅ | ❌ | ⚙️ | ❌ |
 | Manage the roster | ✅ | ❌ | ⚙️ | ❌ |
 | Assign staff to a course | ✅ | ❌ | ❌ | ❌ |
 | Enrol, study, take quizzes | ❌ | ❌ | ❌ | ✅ |
+| Preview an assessment | ✅ | ✅ | ⚙️ | ❌ |
 
 ⚙️ = only with that capability on the instructor's per-course staff grant. The
 eight-key catalogue (`curriculum.manage`, `grading.manage`, `enrollments.manage`,
@@ -99,7 +102,7 @@ eight-key catalogue (`curriculum.manage`, `grading.manage`, `enrollments.manage`
 mirrored for rendering in
 [`apps/web/src/lib/permissions.ts`](apps/web/src/lib/permissions.ts).
 
-Two rules worth knowing:
+Rules worth knowing:
 
 * **Staff assignment gates on Admin, not on a capability.** Granting someone
   access to a course is a membership decision about the platform, not an act of
@@ -108,6 +111,18 @@ Two rules worth knowing:
 * **An instructor never resolves an enrollment.** Teaching staff are not
   learners, so a stale enrollment row cannot route them down the student path on
   their own course.
+* **A Content Manager reads progress and holds no capability that lets them.**
+  `grading.manage` is deliberately absent from their set — it also opens
+  marking, result publication and the roster's writes. Seeing how a cohort is
+  getting on is a fact about the material they own; acting on it is not theirs.
+* **Staff preview assessments, they do not sit them.** Opening one as staff
+  writes nothing — no attempt, no timer, no place in a marking queue. The
+  preview runs the same snapshot builder and the same projection a learner gets,
+  so the answer key still never leaves the CMS.
+* **The CMS is the authority, not the Next.js layer.** The web app forwards the
+  caller's *own* JWT, so every rule above is enforced in Strapi as well; a
+  hand-written request to :1337 arrives with the same credentials and no BFF in
+  front of it.
 
 ### Setting someone's role
 
@@ -207,11 +222,17 @@ npm run dev:cms      # http://localhost:1337/admin
 On first run, create a Strapi admin user at `/admin`, then add a **Course** and
 publish it.
 
-By default a brand-new Strapi grants the Public role nothing, so
-`GET /api/courses` returns 403 for anonymous callers. To allow public reads:
-**Settings → Users & Permissions → Roles → Public → Course → `find`, `findOne`**.
-Signed-in Better Auth users bypass this — they are handled by the custom
-strategy instead.
+A brand-new Strapi grants the Public role nothing, so anonymous reads would 403.
+`bootstrap()` grants the five actions the public site needs — the course
+catalogue's `find`/`findOne`/`curriculum` and the blog's `blog-post.find`,
+`blog-post.findOne`, `blog-category.find` — in code rather than leaving it as a
+manual step, because a fresh database otherwise boots with a landing page that
+silently shows nothing and no indication why. Nothing else is opened up, and
+each controller still narrows its own rows: a private course, a draft post and a
+post scheduled for next week are all invisible to an anonymous caller.
+
+Signed-in Better Auth users bypass the Public role entirely — they are handled
+by the custom strategy instead.
 
 ---
 
@@ -223,6 +244,7 @@ strategy instead.
 | `npm run build` | Builds Strapi admin, then the Next.js app |
 | `npm run typecheck` | `tsc --noEmit` across both apps |
 | `npm run lint` | ESLint on the frontend |
+| `npm test` | Rule tests over both apps' pure logic |
 | `npm run auth:migrate` | Applies Better Auth's schema to Postgres |
 | `npm run auth:migrate -- --dry` | Prints the SQL without touching the database |
 | `npm run set-role -- <email> <role>` | Promotes a user; `-- --list` shows everyone |
