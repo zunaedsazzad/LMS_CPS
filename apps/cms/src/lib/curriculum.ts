@@ -5,6 +5,7 @@ import {
   type AccessReason,
   type ProgressContext,
 } from './item-access';
+import type { AttemptSummary } from './assessment-types';
 import type { CoursePermissions, CourseAccessRow } from './permissions';
 import { sortByOrder } from './sort-order';
 
@@ -94,6 +95,14 @@ export interface DisplayItem {
   canAccess: boolean;
   accessReason: AccessReason;
   completed: boolean;
+  /**
+   * This learner's own run at this placement, or null.
+   *
+   * Attached after shaping rather than during it: the ladder decides *whether*
+   * an item opens, which is a different question from *what happened* when this
+   * person opened it, and staff have no attempt to report at all.
+   */
+  attemptSummary: AttemptSummary | null;
 }
 
 export interface DisplayLesson {
@@ -268,6 +277,7 @@ export function shapeCurriculum(
         canAccess: access.canAccess,
         accessReason: access.reason,
         completed: completed.has(item.documentId),
+        attemptSummary: null,
       });
 
       totalItems += 1;

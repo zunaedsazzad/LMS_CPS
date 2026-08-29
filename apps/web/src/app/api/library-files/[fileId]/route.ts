@@ -89,22 +89,10 @@ export async function DELETE(
 
     const { placements } = await listPlacements(fileId);
 
+    // Deleting the placement is enough: the CMS cascades its completion rows in
+    // the same handler. This used to delete them from here first, which was a
+    // second copy of a rule that already existed on the other side of the wire.
     for (const placement of placements) {
-      const progress = await strapiFetch<StrapiResponse<{ documentId: string }[]>>(
-        "/lesson-item-progresses",
-        {
-          query: {
-            "filters[lessonItem][documentId][$eq]": placement.itemId,
-            "fields[0]": "documentId",
-            "pagination[pageSize]": 500,
-          },
-        },
-      );
-
-      for (const row of progress.data) {
-        await strapiFetch(`/lesson-item-progresses/${row.documentId}`, { method: "DELETE" });
-      }
-
       await strapiFetch(`/lesson-items/${placement.itemId}`, { method: "DELETE" });
     }
 

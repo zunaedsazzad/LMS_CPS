@@ -4,7 +4,11 @@ import { Construction } from "lucide-react";
 import * as React from "react";
 
 import type { DashboardViewer } from "@/components/dashboard/dashboard-shell";
+import { AssessmentsPanel } from "@/components/dashboard/panels/assessments-panel";
 import { CoursesPanel } from "@/components/dashboard/panels/courses-panel";
+import { GradingPanel } from "@/components/dashboard/panels/grading-panel";
+import { ProgressWorkspace } from "@/components/dashboard/panels/progress-workspace";
+import { StudentsPanel } from "@/components/dashboard/panels/students-panel";
 import { LibraryPanel } from "@/components/dashboard/panels/library-panel";
 import { OverviewPanel } from "@/components/dashboard/panels/overview-panel";
 import { ProfilePanel } from "@/components/dashboard/panels/profile-panel";
@@ -34,9 +38,12 @@ const SELF_HEADED = new Set<MenuItemId>([
   "courses",
   "contents",
   "assessment-management",
+  "my-progress",
+  "students-by-course",
+  "exam-grading",
+  "assignment-grading",
   "manage-users",
   "manage-students",
-  "students-by-course",
   "manage-instructors",
 ]);
 
@@ -122,6 +129,31 @@ function Panel({
 
     case "contents":
       return <LibraryPanel />;
+
+    case "assessment-management":
+      return <AssessmentsPanel />;
+
+    /*
+     * Two cases, two keys, one component. Exams and assignments are separate
+     * jobs on separate screens, and mounting fresh means switching between them
+     * does not carry the other's roster, filter or open attempt across.
+     */
+    case "exam-grading":
+      return <GradingPanel key="exam-grading" mode="exam" />;
+    case "assignment-grading":
+      return <GradingPanel key="assignment-grading" mode="assignment" />;
+
+    case "my-progress":
+      return (
+        <ProgressWorkspace
+          userId={viewer.id}
+          heading="My progress"
+          subheading="Items you have opened, assessments you have sat, and when you were working."
+        />
+      );
+
+    case "students-by-course":
+      return <StudentsPanel />;
 
     case "manage-users":
       return <UsersPanel viewerId={viewer.id} />;

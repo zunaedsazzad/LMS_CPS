@@ -193,7 +193,11 @@ export function CurriculumTab({
           ) : activePanel.type === "view" && viewedItem ? (
             <ItemViewer
               item={viewedItem}
+              courseId={course.documentId}
               canManage={canManage}
+              // Submitting completes the item, which can unlock the next one in
+              // a sequential course — so the tree is re-read, not patched.
+              onCompleted={refresh}
               prevItem={viewedIndex > 0 ? flatItems[viewedIndex - 1] : null}
               nextItem={viewedIndex >= 0 ? (flatItems[viewedIndex + 1] ?? null) : null}
               onNavigate={(item) => setPanel({ type: "view", itemId: item.documentId })}

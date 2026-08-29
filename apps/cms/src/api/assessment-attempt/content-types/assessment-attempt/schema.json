@@ -5,7 +5,7 @@
     "singularName": "assessment-attempt",
     "pluralName": "assessment-attempts",
     "displayName": "Assessment Attempt",
-    "description": "One learner's run at one PLACEMENT. `snapshot` freezes the questions as they were when the attempt started, so editing the assessment afterwards cannot rewrite a sat exam."
+    "description": "One learner's run at one PLACEMENT. `snapshot` freezes the questions as they were when the attempt started, so editing the assessment afterwards cannot rewrite a sat exam. `lessonItemDocumentId` duplicates the relation as a plain column so the database can enforce one attempt per (user, placement) \u2014 see ensureDatabaseConstraints."
   },
   "options": {
     "draftAndPublish": false
@@ -16,15 +16,28 @@
       "required": true,
       "maxLength": 64
     },
+    "lessonItemDocumentId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
     "status": {
       "type": "enumeration",
-      "enum": ["in_progress", "submitted", "expired"],
+      "enum": [
+        "in_progress",
+        "submitted",
+        "expired"
+      ],
       "default": "in_progress",
       "required": true
     },
     "gradeState": {
       "type": "enumeration",
-      "enum": ["pending", "partial", "graded"],
+      "enum": [
+        "pending",
+        "partial",
+        "graded"
+      ],
       "default": "pending",
       "required": true
     },

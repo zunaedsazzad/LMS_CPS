@@ -447,7 +447,7 @@ export interface ApiAssessmentAttemptAssessmentAttempt
   extends Struct.CollectionTypeSchema {
   collectionName: 'assessment_attempts';
   info: {
-    description: "One learner's run at one PLACEMENT. `snapshot` freezes the questions as they were when the attempt started, so editing the assessment afterwards cannot rewrite a sat exam.";
+    description: "One learner's run at one PLACEMENT. `snapshot` freezes the questions as they were when the attempt started, so editing the assessment afterwards cannot rewrite a sat exam. `lessonItemDocumentId` duplicates the relation as a plain column so the database can enforce one attempt per (user, placement) \u2014 see ensureDatabaseConstraints.";
     displayName: 'Assessment Attempt';
     pluralName: 'assessment-attempts';
     singularName: 'assessment-attempt';
@@ -478,6 +478,11 @@ export interface ApiAssessmentAttemptAssessmentAttempt
       'manyToOne',
       'api::lesson-item.lesson-item'
     >;
+    lessonItemDocumentId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 64;
+      }>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
@@ -524,7 +529,7 @@ export interface ApiAssessmentQuestionAssessmentQuestion
   extends Struct.CollectionTypeSchema {
   collectionName: 'assessment_questions';
   info: {
-    description: 'Authored inside one assessment, not reusable on its own. `scoringKey` is server-only and must never reach a taker \u2014 see the sanitizer in the assessment controller.';
+    description: 'Authored inside one assessment, not reusable on its own. MCQ carries its choices in `options`/`answerMode`; `settings` holds the per-type limits the other two need (written word cap, file-upload count/size/extensions). `scoringKey` and `feedback` are server-only and must never reach a taker \u2014 see projectQuestionForTaker in lib/assessment-content.ts.';
     displayName: 'Assessment Question';
     pluralName: 'assessment-questions';
     singularName: 'assessment-question';
@@ -566,6 +571,7 @@ export interface ApiAssessmentQuestionAssessmentQuestion
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<true>;
     scoringKey: Schema.Attribute.JSON & Schema.Attribute.Private;
+    settings: Schema.Attribute.JSON;
     sortOrder: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.SetMinMaxLength<{
@@ -877,7 +883,7 @@ export interface ApiLessonItemProgressLessonItemProgress
   extends Struct.CollectionTypeSchema {
   collectionName: 'lesson_item_progress';
   info: {
-    description: 'One completion mark per (user, lesson item). Its existence IS the completion \u2014 there is no `completed: false` row to reconcile.';
+    description: "One completion mark per (user, lesson item). Its existence IS the completion \u2014 there is no `completed: false` row to reconcile. `lessonItemDocumentId` duplicates the relation as a plain column so the database can enforce that uniqueness; `courseDocumentId` does the same so a course's progress can be counted without traversing a link table per row.";
     displayName: 'Lesson Item Progress';
     pluralName: 'lesson-item-progresses';
     singularName: 'lesson-item-progress';
@@ -888,6 +894,10 @@ export interface ApiLessonItemProgressLessonItemProgress
   attributes: {
     completedAt: Schema.Attribute.DateTime & Schema.Attribute.Required;
     course: Schema.Attribute.Relation<'manyToOne', 'api::course.course'>;
+    courseDocumentId: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 64;
+      }>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -895,6 +905,11 @@ export interface ApiLessonItemProgressLessonItemProgress
       'manyToOne',
       'api::lesson-item.lesson-item'
     >;
+    lessonItemDocumentId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 64;
+      }>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',

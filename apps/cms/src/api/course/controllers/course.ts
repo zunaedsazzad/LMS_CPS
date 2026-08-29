@@ -15,6 +15,7 @@ import { factories } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 import type { Context } from 'koa';
 
+import { attemptSummariesFor } from '../../../lib/attempts';
 import {
   loadCompletedItemIds,
   loadLessonTree,
@@ -99,6 +100,25 @@ export default factories.createCoreController('api::course.course', ({ strapi })
       completed,
       now
     );
+
+    /*
+     * A learner's own attempts, attached to the assessment rows they belong to.
+     * Staff are skipped: an instructor viewing the curriculum is looking at the
+     * course, not sitting it, and there is no attempt of theirs to report.
+     */
+    if (viewer && !permissions.isCourseStaff) {
+      const assessmentItemIds = shaped
+        .flatMap((lesson) => lesson.items)
+        .filter((item) => item.itemType === 'assessment')
+        .map((item) => item.documentId);
+
+      const summaries = await attemptSummariesFor(strapi, assessmentItemIds, viewer.id);
+      for (const lesson of shaped) {
+        for (const item of lesson.items) {
+          item.attemptSummary = summaries.get(item.documentId) ?? null;
+        }
+      }
+    }
 
     ctx.body = {
       data: shaped,

@@ -5,7 +5,7 @@
     "singularName": "lesson-item-progress",
     "pluralName": "lesson-item-progresses",
     "displayName": "Lesson Item Progress",
-    "description": "One completion mark per (user, lesson item). Its existence IS the completion — there is no `completed: false` row to reconcile."
+    "description": "One completion mark per (user, lesson item). Its existence IS the completion \u2014 there is no `completed: false` row to reconcile. `lessonItemDocumentId` duplicates the relation as a plain column so the database can enforce that uniqueness; `courseDocumentId` does the same so a course's progress can be counted without traversing a link table per row."
   },
   "options": {
     "draftAndPublish": false
@@ -14,6 +14,15 @@
     "userId": {
       "type": "string",
       "required": true,
+      "maxLength": 64
+    },
+    "lessonItemDocumentId": {
+      "type": "string",
+      "required": true,
+      "maxLength": 64
+    },
+    "courseDocumentId": {
+      "type": "string",
       "maxLength": 64
     },
     "completedAt": {

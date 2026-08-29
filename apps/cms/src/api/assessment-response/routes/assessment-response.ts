@@ -1,17 +1,9 @@
 /**
- * Attempt data. Signed-in callers only; ownership is bound per request in the
- * handlers that read and write it.
+ * Responses have no public routes at all.
+ *
+ * A response is reachable only through its attempt (the taker's own view) or
+ * through the grading endpoints (the grader's view). Exposing the collection
+ * would let anyone holding a response id read someone else's answer, and no
+ * filter on a generic route can express "only if you wrote it, or you grade it".
  */
-import { factories } from '@strapi/strapi';
-
-const policies = ['global::is-authenticated'];
-
-export default factories.createCoreRouter('api::assessment-response.assessment-response', {
-  config: {
-    find: { policies },
-    findOne: { policies },
-    create: { policies },
-    update: { policies },
-    delete: { policies },
-  },
-});
+export default { routes: [] };

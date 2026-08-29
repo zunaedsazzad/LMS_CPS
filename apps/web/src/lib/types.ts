@@ -88,6 +88,8 @@ export interface Lesson extends StrapiEntry {
   sortOrder: string;
 }
 
+import type { AttemptSummary } from "@/lib/assessments";
+
 export type LessonItemType = "file" | "assessment";
 export type AssessmentMode = "exam" | "assignment";
 
@@ -227,6 +229,8 @@ export interface DisplayLessonItem {
   canAccess: boolean;
   accessReason: AccessReason;
   completed: boolean;
+  /** This learner's own run at an assessment placement. Null for staff and for files. */
+  attemptSummary: AttemptSummary | null;
 }
 
 export interface DisplayLesson {
@@ -260,65 +264,22 @@ export interface CourseStaffGrant extends StrapiEntry {
   permissions: CapabilityKey[];
 }
 
-export type QuestionType = "mcq" | "written" | "file_upload";
-
-export interface McqOption {
-  id: string;
-  text: string;
-}
-
-export interface AssessmentQuestion extends StrapiEntry {
-  questionType: QuestionType;
-  prompt: string;
-  /** MCQ only. Empty for the other types. */
-  options: McqOption[];
-  answerMode: "single" | "multiple";
-  required: boolean;
-  graded: boolean;
-  points: number;
-  sortOrder: string;
-}
-
 /**
- * The taker-safe projection: `correctAnswer` is never serialised to a student.
- * Anything sent to the attempt screen must be this type, not the row.
+ * Assessment types live in `lib/assessments.ts` — the client-safe mirror of the
+ * CMS contract, and the only place the taker/author/grader projections are
+ * distinguished by name. Re-exported here so the curriculum types below can
+ * name them without importing from two places.
  */
-export type TakerQuestion = Omit<AssessmentQuestion, "id" | "publishedAt">;
-
-export interface Assessment extends StrapiEntry {
-  title: string;
-  description: string | null;
-  totalPoints: number;
-  createdByUserId: string | null;
-  archivedAt: string | null;
-}
-
-export interface AssessmentRow {
-  documentId: string;
-  title: string;
-  questionCount: number;
-  totalPoints: number;
-  placementCount: number;
-  submissionCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type AttemptStatus = "in_progress" | "submitted" | "expired";
-export type GradeState = "pending" | "partial" | "graded";
-
-export interface AttemptSummary {
-  documentId: string;
-  status: AttemptStatus;
-  gradeState: GradeState;
-  pointsEarned: number;
-  maxPoints: number;
-  resultPublished: boolean;
-  isLate: boolean;
-  expiresAt: string | null;
-  answeredQuestions: number;
-  totalQuestions: number;
-}
+export type {
+  AssessmentRow,
+  AttemptGradeState,
+  AttemptStatus,
+  AttemptSummary,
+  BuilderQuestion,
+  McqOption,
+  QuestionType,
+  TakerQuestion,
+} from "@/lib/assessments";
 
 export interface PlatformUser {
   id: string;

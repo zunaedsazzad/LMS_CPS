@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Download,
   ExternalLink,
   Lock,
@@ -11,14 +13,20 @@ import {
 import * as React from "react";
 
 import { lockMessage } from "@/components/courses/curriculum/access";
+import { AssessmentTaker } from "@/components/courses/curriculum/assessment-taker";
 import { itemTypeLabel } from "@/components/courses/curriculum/item-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { ApiClientError, apiDelete, apiPost } from "@/lib/api-client";
 import type { DisplayLessonItem } from "@/lib/types";
 import { cn, formatBytes, formatDate, formatDuration } from "@/lib/utils";
 
 interface ItemViewerProps {
   item: DisplayLessonItem;
+  courseId: string;
+  /** Fired when an attempt is handed in, so the curriculum can re-read progress. */
+  onCompleted: () => void;
   canManage: boolean;
   prevItem: DisplayLessonItem | null;
   nextItem: DisplayLessonItem | null;
@@ -27,6 +35,8 @@ interface ItemViewerProps {
 
 export function ItemViewer({
   item,
+  courseId,
+  onCompleted,
   canManage,
   prevItem,
   nextItem,
@@ -68,7 +78,7 @@ export function ItemViewer({
         </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-1.5">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <NavButton
           direction="prev"
           target={prevItem}
@@ -81,6 +91,12 @@ export function ItemViewer({
           canManage={canManage}
           onNavigate={onNavigate}
         />
+        {/* A file only. An assessment is completed by submitting it, and a
+            button here would let someone clear a sequential gate without
+            sitting the paper. Staff have no progress of their own to record. */}
+        {!canManage && item.canAccess && item.itemType === "file" && (
+          <ReachedButton item={item} courseId={courseId} onChanged={onCompleted} />
+        )}
       </div>
     </div>
   );
@@ -89,7 +105,7 @@ export function ItemViewer({
     <div className="flex min-h-[calc(100vh-164px)] flex-col overflow-hidden rounded-xl border border-border-strong bg-card shadow-sm">
       {!headerBelow && header}
       <div className="min-h-0 flex-1">
-        <ItemBody item={item} />
+        <ItemBody item={item} courseId={courseId} canManage={canManage} onCompleted={onCompleted} />
       </div>
       {headerBelow && header}
     </div>
@@ -132,7 +148,17 @@ function NavButton({
   );
 }
 
-function ItemBody({ item }: { item: DisplayLessonItem }) {
+function ItemBody({
+  item,
+  courseId,
+  canManage,
+  onCompleted,
+}: {
+  item: DisplayLessonItem;
+  courseId: string;
+  canManage: boolean;
+  onCompleted: () => void;
+}) {
   if (!item.canAccess) {
     return (
       <div className="flex h-full min-h-100 flex-col items-center justify-center p-8 text-center">
@@ -147,27 +173,20 @@ function ItemBody({ item }: { item: DisplayLessonItem }) {
   }
 
   if (item.itemType === "assessment") {
+    /*
+     * Staff see the paper's settings, not a Start button. An instructor opening
+     * an assessment from the curriculum is inspecting the placement, and
+     * starting an attempt as themselves would put a staff row in the roster.
+     */
+    if (canManage) {
+      return <AssessmentPlacementSummary item={item} />;
+    }
     return (
-      <div className="flex h-full min-h-100 flex-col items-center justify-center gap-3 p-8 text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <NotebookPen className="h-7 w-7" />
-        </span>
-        <h3 className="text-lg font-semibold text-foreground">{item.displayTitle}</h3>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          {item.assessmentMode === "assignment"
-            ? "An assignment opens straight into the questions — there is no timer, and submitting is what completes it."
-            : "An exam is timed and deliberately started, so begin it when you are ready."}
-        </p>
-        {item.submissionEndsAt && (
-          <p className="text-xs text-status-warning-foreground">
-            Submissions close {formatDate(item.submissionEndsAt)}
-          </p>
-        )}
-        {/* The attempt flow is the next phase; saying so beats a dead button. */}
-        <Badge variant="secondary" className="mt-1">
-          Taking assessments is not built yet
-        </Badge>
-      </div>
+      <AssessmentTaker
+        item={item}
+        courseId={courseId}
+        onFinished={onCompleted}
+      />
     );
   }
 
@@ -183,25 +202,33 @@ function ItemBody({ item }: { item: DisplayLessonItem }) {
     );
   }
 
+  /*
+   * Served through this app, never straight from `item.url`. That URL points at
+   * the CMS, which sends `X-Frame-Options: SAMEORIGIN` on its uploads — framing
+   * a PDF from there fails with "localhost refused to connect" no matter who
+   * the viewer is. It is also a public path, and the ladder that decided this
+   * item was readable would not apply to anyone who copied it.
+   */
+  const src = `/api/courses/${courseId}/items/${item.documentId}/content`;
+
   switch (item.fileType) {
     case "video":
-      return (
-        <video src={item.url} controls className="aspect-video w-full bg-black" />
-      );
+      return <video src={src} controls className="aspect-video w-full bg-black" />;
 
     case "audio":
       return (
         <div className="flex h-full min-h-60 items-center justify-center p-8">
-          <audio src={item.url} controls className="w-full max-w-lg" />
+          <audio src={src} controls className="w-full max-w-lg" />
         </div>
       );
 
     case "photo":
       return (
         <div className="flex h-full min-h-100 items-center justify-center bg-black/5 p-4">
-          {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary storage hosts. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- an authenticated
+              route on this origin, not something the optimiser can fetch. */}
           <img
-            src={item.url}
+            src={src}
             alt={item.displayTitle}
             className="max-h-[70vh] max-w-full object-contain"
           />
@@ -213,20 +240,20 @@ function ItemBody({ item }: { item: DisplayLessonItem }) {
       // honest thing is a download rather than an empty frame.
       return item.url.toLowerCase().endsWith(".pdf") ? (
         <iframe
-          src={item.url}
+          src={src}
           title={item.displayTitle}
           className="h-[70vh] min-h-100 w-full border-0"
         />
       ) : (
-        <DownloadPanel item={item} />
+        <DownloadPanel item={item} src={src} />
       );
 
     default:
-      return <DownloadPanel item={item} />;
+      return <DownloadPanel item={item} src={src} />;
   }
 }
 
-function DownloadPanel({ item }: { item: DisplayLessonItem }) {
+function DownloadPanel({ item, src }: { item: DisplayLessonItem; src: string }) {
   return (
     <div className="flex h-full min-h-100 flex-col items-center justify-center gap-3 p-8 text-center">
       <p className="text-sm font-medium text-foreground">{item.displayTitle}</p>
@@ -236,18 +263,128 @@ function DownloadPanel({ item }: { item: DisplayLessonItem }) {
       </p>
       <div className="mt-2 flex gap-2">
         <Button asChild variant="outline" size="sm">
-          <a href={item.url ?? "#"} target="_blank" rel="noopener noreferrer">
+          <a href={src} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="h-4 w-4" />
             Open
           </a>
         </Button>
         <Button asChild size="sm">
-          <a href={item.url ?? "#"} download>
+          {/* `download` alone cannot rename a cross-document response, so the
+              disposition is asked for at the route instead. */}
+          <a href={`${src}?download=1`}>
             <Download className="h-4 w-4" />
             Download
           </a>
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * What staff see instead of a Start button.
+ *
+ * The settings that govern the attempt, stated plainly — an instructor opening
+ * an assessment needs to know what they placed, and the one thing they must not
+ * be able to do here is sit it.
+ */
+function AssessmentPlacementSummary({ item }: { item: DisplayLessonItem }) {
+  const config = item.placementConfig;
+
+  const rows: [string, string][] = [
+    ["Type", item.assessmentMode === "assignment" ? "Assignment" : "Exam"],
+    [
+      "Time limit",
+      config.timeLimitMinutes ? formatDuration(config.timeLimitMinutes * 60) : "None",
+    ],
+    ["Closes", item.submissionEndsAt ? formatDate(item.submissionEndsAt) : "No deadline"],
+    ["Late submission", config.allowLate ? "Allowed" : "Not allowed"],
+    ["Question order", config.shuffleQuestions ? "Shuffled per student" : "As authored"],
+    ["Required", config.requiredToAttempt ? "Blocks what follows" : "Can be skipped"],
+  ];
+
+  return (
+    <div className="flex h-full min-h-100 flex-col items-center justify-center gap-4 p-8">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <NotebookPen className="h-7 w-7" />
+        </span>
+        <h3 className="text-lg font-semibold text-foreground">{item.displayTitle}</h3>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          You are viewing this as staff. Students see a start screen here; their submissions appear
+          under Exams &amp; assignments.
+        </p>
+      </div>
+
+      <dl className="w-full max-w-sm divide-y divide-border rounded-lg border border-border">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-3 px-3 py-2">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="text-xs font-medium text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * Marks a file item as reached.
+ *
+ * "Reached", not "completed": the mark records that the learner opened this, and
+ * nothing here can tell whether they watched the video or scrubbed to the end.
+ * Naming it honestly is what keeps the progress figures downstream honest too.
+ *
+ * It is a toggle rather than a one-way latch — a learner who ticked the wrong
+ * row must be able to put it back, and in a sequential course an accidental tick
+ * would otherwise permanently unlock what follows it.
+ */
+function ReachedButton({
+  item,
+  courseId,
+  onChanged,
+}: {
+  item: DisplayLessonItem;
+  courseId: string;
+  onChanged: () => void;
+}) {
+  const toast = useToast();
+  const [done, setDone] = React.useState(item.completed);
+  const [busy, setBusy] = React.useState(false);
+
+  async function toggle() {
+    const next = !done;
+    setBusy(true);
+    // Flipped first so the click feels immediate, and rolled back if the write
+    // is refused — the alternative is a button that does nothing for a moment
+    // on every slow connection.
+    setDone(next);
+    try {
+      const path = `/api/courses/${courseId}/items/${item.documentId}/progress`;
+      if (next) await apiPost(path, {});
+      else await apiDelete(path);
+      onChanged();
+    } catch (error) {
+      setDone(!next);
+      toast.add(
+        "error",
+        error instanceof ApiClientError ? error.message : "That did not save.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button
+      variant={done ? "secondary" : "outline"}
+      size="sm"
+      disabled={busy}
+      onClick={() => void toggle()}
+      className="ml-auto"
+    >
+      {done ? <CheckCircle2 className="h-4 w-4 text-status-success" /> : <Circle className="h-4 w-4" />}
+      {done ? "Reached" : "Mark as reached"}
+    </Button>
   );
 }

@@ -1,12 +1,23 @@
 "use client";
 
-import { ArrowLeft, FileStack, Search } from "lucide-react";
+import { ArrowLeft, FileStack, ListChecks, Search, TriangleAlert } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, apiGet, apiPost, queryString } from "@/lib/api-client";
+import {
+  defaultResultVisibility,
+  FACET_LABEL,
+  RESULT_VISIBILITY_FACETS,
+  RESULT_VISIBILITY_WINDOWS,
+  WINDOW_LABEL,
+  type AssessmentRow,
+  type ResultVisibility,
+  type ResultVisibilityFacet,
+  type ResultVisibilityWindowKey,
+} from "@/lib/assessments";
 import { FILE_TYPE_LABEL } from "@/lib/file-types";
 import { useAsyncData, useDebounced } from "@/lib/hooks";
 import type { LibraryFileRow } from "@/lib/types";
@@ -25,14 +36,22 @@ interface LibraryResponse {
   meta: { total: number };
 }
 
+interface AssessmentListResponse {
+  data: AssessmentRow[];
+  meta: { total: number };
+}
+
+type Source = "file" | "assessment";
+
 /**
- * Places a library file into a lesson.
+ * Places a library file or an assessment into a lesson.
  *
- * Two steps in one screen: pick the file, then describe the placement. What is
+ * Two steps in one screen: pick the thing, then describe the placement. What is
  * set here belongs to the PLACEMENT — a title override, a description, whether
- * it is a free preview, when it unlocks. The file's own title and bytes belong
- * to the library and are edited there, which is what lets one file sit in many
- * lessons under different names.
+ * it is a free preview, when it unlocks, and for an assessment the mode, the
+ * clock and the result-visibility matrix. The content's own title and questions
+ * belong to its library and are edited there, which is what lets one
+ * assessment be an exam in one course and an assignment in another.
  */
 export function AddItemForm({
   courseId,
@@ -42,15 +61,26 @@ export function AddItemForm({
   onPlaced,
 }: AddItemFormProps) {
   const toast = useToast();
+  const [source, setSource] = React.useState<Source>("file");
   const [search, setSearch] = React.useState("");
   const debouncedSearch = useDebounced(search);
   const [selected, setSelected] = React.useState<LibraryFileRow | null>(null);
+  const [selectedAssessment, setSelectedAssessment] = React.useState<AssessmentRow | null>(null);
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [freePreview, setFreePreview] = React.useState(false);
   const [isHidden, setIsHidden] = React.useState(false);
   const [scheduledDate, setScheduledDate] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+
+  // Assessment-only placement settings.
+  const [mode, setMode] = React.useState<"exam" | "assignment">("exam");
+  const [timeLimit, setTimeLimit] = React.useState("");
+  const [submissionEndsAt, setSubmissionEndsAt] = React.useState("");
+  const [allowLate, setAllowLate] = React.useState(false);
+  const [shuffle, setShuffle] = React.useState(false);
+  const [requiredToAttempt, setRequiredToAttempt] = React.useState(true);
+  const [visibility, setVisibility] = React.useState<ResultVisibility>(defaultResultVisibility);
 
   const params = { search: debouncedSearch, pageSize: 20, sortBy: "updatedAt" };
   const { data, loading } = useAsyncData(
@@ -59,28 +89,71 @@ export function AddItemForm({
     "Could not load the library.",
   );
 
+  const { data: assessmentData, loading: assessmentsLoading } = useAsyncData(
+    `assessment-picker:${debouncedSearch}`,
+    () =>
+      apiGet<AssessmentListResponse>(
+        `/api/assessments${queryString({ search: debouncedSearch })}`,
+      ),
+    "Could not load the assessment library.",
+  );
+
   const files = data?.data ?? [];
+  const assessments = assessmentData?.data ?? [];
+
+  const chosen = source === "file" ? selected : selectedAssessment;
+  const chosenTitle = chosen?.title ?? null;
+
+  function switchSource(next: Source) {
+    setSource(next);
+    // The two pickers hold different things, and a stale selection from the
+    // other one would be placed by a form that no longer shows it.
+    setSelected(null);
+    setSelectedAssessment(null);
+  }
 
   async function place() {
-    if (!selected) return;
+    if (!chosen) return;
     setSaving(true);
     try {
+      const minutes = Number(timeLimit);
       await apiPost(`/api/courses/${courseId}/items`, {
         lessonId,
-        itemType: "file",
-        libraryFileId: selected.documentId,
+        itemType: source,
+        libraryFileId: source === "file" ? selected?.documentId : undefined,
+        assessmentId: source === "assessment" ? selectedAssessment?.documentId : undefined,
         title: title.trim() || null,
         description: description.trim() || null,
-        freePreview,
+        // A free preview is a teaser to look at, never a graded attempt — so it
+        // is not offered for an assessment at all.
+        freePreview: source === "file" ? freePreview : false,
         isHidden,
         scheduledDate: scheduledDate || null,
+        ...(source === "assessment"
+          ? {
+              assessmentMode: mode,
+              submissionEndsAt: submissionEndsAt || null,
+              placementConfig: {
+                // An assignment has no clock by definition; sending one would
+                // store a limit nothing enforces.
+                timeLimitMinutes:
+                  mode === "exam" && Number.isFinite(minutes) && minutes > 0
+                    ? Math.floor(minutes)
+                    : null,
+                requiredToAttempt,
+                allowLate,
+                shuffleQuestions: shuffle,
+              },
+              resultVisibility: visibility,
+            }
+          : {}),
       });
       toast.add("success", `Added to ${lessonName}.`);
       onPlaced();
     } catch (error) {
       toast.add(
         "error",
-        error instanceof ApiClientError ? error.message : "Could not place that file.",
+        error instanceof ApiClientError ? error.message : "Could not place that.",
       );
     } finally {
       setSaving(false);
@@ -100,18 +173,50 @@ export function AddItemForm({
 
       <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto px-4 py-5 sm:px-6 lg:grid-cols-2 lg:gap-x-8">
         <div className="space-y-3">
+          <div className="flex items-center gap-1 rounded-lg border border-border p-1">
+            {(
+              [
+                ["file", "Content library", FileStack],
+                ["assessment", "Assessments", ListChecks],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => switchSource(value)}
+                className={cn(
+                  "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  source === value
+                    ? "bg-primary text-primary-foreground"
+                    : "text-text-subtle hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-text-subtle" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search the library"
+              placeholder={source === "file" ? "Search the library" : "Search assessments"}
               className="h-9 pl-8"
             />
           </div>
 
           <div className="max-h-100 overflow-y-auto rounded-lg border border-border">
-            {loading && files.length === 0 ? (
+            {source === "assessment" ? (
+              <AssessmentPicker
+                assessments={assessments}
+                loading={assessmentsLoading}
+                search={debouncedSearch}
+                selectedId={selectedAssessment?.documentId ?? null}
+                onSelect={setSelectedAssessment}
+              />
+            ) : loading && files.length === 0 ? (
               <div className="space-y-2 p-2">
                 {Array.from({ length: 5 }, (_, index) => (
                   <div key={index} className="h-11 animate-pulse rounded bg-skeleton" />
@@ -166,15 +271,15 @@ export function AddItemForm({
           <Field
             label="Title in this lesson"
             hint={
-              selected
-                ? `Leave blank to use “${selected.title}”.`
+              chosenTitle
+                ? `Leave blank to use “${chosenTitle}”.`
                 : "An override just for this placement."
             }
           >
             <Input
               value={title}
-              disabled={!selected}
-              placeholder={selected?.title ?? "Pick a file first"}
+              disabled={!chosen}
+              placeholder={chosenTitle ?? `Pick ${source === "file" ? "a file" : "an assessment"} first`}
               onChange={(event) => setTitle(event.target.value)}
             />
           </Field>
@@ -182,25 +287,29 @@ export function AddItemForm({
           <Field label="Description" hint="Shown under the title, in this lesson only.">
             <Textarea
               value={description}
-              disabled={!selected}
+              disabled={!chosen}
               rows={3}
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
 
           <div className="divide-y divide-border/50 rounded-lg border border-border">
-            <ToggleRow
-              label="Free preview"
-              hint="Anyone can open it, enrolled or not."
-              checked={freePreview}
-              disabled={!selected || isHidden}
-              onChange={setFreePreview}
-            />
+            {/* Free preview is offered for files only. A preview is something
+                to look at; a graded attempt by a stranger is not a preview. */}
+            {source === "file" && (
+              <ToggleRow
+                label="Free preview"
+                hint="Anyone can open it, enrolled or not."
+                checked={freePreview}
+                disabled={!chosen || isHidden}
+                onChange={setFreePreview}
+              />
+            )}
             <ToggleRow
               label="Hidden"
               hint="Staff only. Learners never see it."
               checked={isHidden}
-              disabled={!selected || freePreview}
+              disabled={!chosen || freePreview}
               onChange={setIsHidden}
             />
           </div>
@@ -212,10 +321,30 @@ export function AddItemForm({
             <Input
               type="datetime-local"
               value={scheduledDate}
-              disabled={!selected}
+              disabled={!chosen}
               onChange={(event) => setScheduledDate(event.target.value)}
             />
           </Field>
+
+          {source === "assessment" && (
+            <AssessmentPlacementFields
+              disabled={!chosen}
+              mode={mode}
+              onMode={setMode}
+              timeLimit={timeLimit}
+              onTimeLimit={setTimeLimit}
+              submissionEndsAt={submissionEndsAt}
+              onSubmissionEndsAt={setSubmissionEndsAt}
+              allowLate={allowLate}
+              onAllowLate={setAllowLate}
+              shuffle={shuffle}
+              onShuffle={setShuffle}
+              requiredToAttempt={requiredToAttempt}
+              onRequiredToAttempt={setRequiredToAttempt}
+              visibility={visibility}
+              onVisibility={setVisibility}
+            />
+          )}
         </div>
       </div>
 
@@ -223,7 +352,7 @@ export function AddItemForm({
         <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
-        <Button size="sm" disabled={!selected || saving} onClick={() => void place()}>
+        <Button size="sm" disabled={!chosen || saving} onClick={() => void place()}>
           {saving ? "Adding…" : "Add to lesson"}
         </Button>
       </div>
@@ -263,5 +392,260 @@ function ToggleRow({
         className="h-4 w-4 shrink-0 accent-primary"
       />
     </label>
+  );
+}
+
+function AssessmentPicker({
+  assessments,
+  loading,
+  search,
+  selectedId,
+  onSelect,
+}: {
+  assessments: AssessmentRow[];
+  loading: boolean;
+  search: string;
+  selectedId: string | null;
+  onSelect: (assessment: AssessmentRow) => void;
+}) {
+  if (loading && assessments.length === 0) {
+    return (
+      <div className="space-y-2 p-2">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="h-11 animate-pulse rounded bg-skeleton" />
+        ))}
+      </div>
+    );
+  }
+
+  if (assessments.length === 0) {
+    return (
+      <div className="px-4 py-10 text-center">
+        <ListChecks className="mx-auto h-8 w-8 text-text-subtle/50" />
+        <p className="mt-2 text-sm text-muted-foreground">
+          {search ? "Nothing matches that search." : "No assessments yet."}
+        </p>
+        <p className="mt-1 text-xs text-text-subtle">
+          Write one in the dashboard&rsquo;s Assessment library.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="divide-y divide-border">
+      {assessments.map((assessment) => {
+        // An assessment with no usable questions would place as an empty paper,
+        // so it is offered but flagged rather than silently allowed.
+        const usable = assessment.questionCount - assessment.incompleteCount;
+        return (
+          <li key={assessment.documentId}>
+            <button
+              type="button"
+              onClick={() => onSelect(assessment)}
+              className={cn(
+                "flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors",
+                selectedId === assessment.documentId ? "bg-primary/10" : "hover:bg-accent/40",
+              )}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-sm font-medium text-foreground">
+                    {assessment.title}
+                  </span>
+                  {usable === 0 && (
+                    <span className="flex shrink-0 items-center gap-1 rounded bg-status-warning-soft px-1.5 py-0.5 text-[9px] font-bold text-status-warning uppercase">
+                      <TriangleAlert className="h-2.5 w-2.5" />
+                      No usable questions
+                    </span>
+                  )}
+                </span>
+                <span className="mt-0.5 block truncate text-[11px] text-text-subtle">
+                  {usable} question{usable === 1 ? "" : "s"} · {assessment.totalPoints} point
+                  {assessment.totalPoints === 1 ? "" : "s"}
+                  {assessment.placementCount > 0 &&
+                    ` · in ${assessment.placementCount} ${
+                      assessment.placementCount === 1 ? "lesson" : "lessons"
+                    }`}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The assessment-only half of a placement.
+ *
+ * Exam versus assignment is fixed here and has no edit path afterwards —
+ * changing it mid-flight would pull the timer out from under anyone already
+ * sitting the paper. The two differ in exactly two ways: an assignment has no
+ * clock and no start gate, so opening it IS starting it.
+ */
+function AssessmentPlacementFields({
+  disabled,
+  mode,
+  onMode,
+  timeLimit,
+  onTimeLimit,
+  submissionEndsAt,
+  onSubmissionEndsAt,
+  allowLate,
+  onAllowLate,
+  shuffle,
+  onShuffle,
+  requiredToAttempt,
+  onRequiredToAttempt,
+  visibility,
+  onVisibility,
+}: {
+  disabled: boolean;
+  mode: "exam" | "assignment";
+  onMode: (mode: "exam" | "assignment") => void;
+  timeLimit: string;
+  onTimeLimit: (value: string) => void;
+  submissionEndsAt: string;
+  onSubmissionEndsAt: (value: string) => void;
+  allowLate: boolean;
+  onAllowLate: (value: boolean) => void;
+  shuffle: boolean;
+  onShuffle: (value: boolean) => void;
+  requiredToAttempt: boolean;
+  onRequiredToAttempt: (value: boolean) => void;
+  visibility: ResultVisibility;
+  onVisibility: (value: ResultVisibility) => void;
+}) {
+  function toggleFacet(window: ResultVisibilityWindowKey, facet: ResultVisibilityFacet) {
+    onVisibility({
+      ...visibility,
+      [window]: { ...visibility[window], [facet]: !visibility[window][facet] },
+    });
+  }
+
+  return (
+    <div className={cn("space-y-4", disabled && "pointer-events-none opacity-50")}>
+      <div className="space-y-1.5">
+        <span className="text-sm font-medium text-foreground">How it behaves</span>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ["exam", "Exam", "Timed, and deliberately started."],
+              ["assignment", "Assignment", "No timer. Opening it starts it."],
+            ] as const
+          ).map(([value, label, hint]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => onMode(value)}
+              className={cn(
+                "cursor-pointer rounded-lg border px-3 py-2 text-left transition-colors",
+                mode === value
+                  ? "border-primary bg-primary/10"
+                  : "border-border hover:bg-accent/40",
+              )}
+            >
+              <span className="block text-sm font-medium text-foreground">{label}</span>
+              <span className="mt-0.5 block text-[11px] text-text-subtle">{hint}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-text-subtle">
+          This cannot be changed once the assessment is placed.
+        </p>
+      </div>
+
+      {mode === "exam" && (
+        <Field label="Time limit (minutes)" hint="Leave blank for no limit.">
+          <Input
+            type="number"
+            min={1}
+            value={timeLimit}
+            onChange={(event) => onTimeLimit(event.target.value)}
+            placeholder="No limit"
+          />
+        </Field>
+      )}
+
+      <Field label="Closes on" hint="Leave blank to keep it open indefinitely.">
+        <Input
+          type="datetime-local"
+          value={submissionEndsAt}
+          onChange={(event) => onSubmissionEndsAt(event.target.value)}
+        />
+      </Field>
+
+      <div className="divide-y divide-border/50 rounded-lg border border-border">
+        <ToggleRow
+          label="Allow late submission"
+          hint="Accepts work after the close date, flagged as late."
+          checked={allowLate}
+          onChange={onAllowLate}
+        />
+        <ToggleRow
+          label="Shuffle questions"
+          hint="Each student gets their own order."
+          checked={shuffle}
+          onChange={onShuffle}
+        />
+        <ToggleRow
+          label="Required"
+          hint="In a sequential course, blocks everything after it until attempted."
+          checked={requiredToAttempt}
+          onChange={onRequiredToAttempt}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <span className="block text-sm font-medium text-foreground">What students see</span>
+        <div className="rounded-lg border border-border">
+          <ToggleRow
+            label="Hold until published"
+            hint="Nothing is shown until a marker releases it, whatever the grid says."
+            checked={visibility.requirePublish}
+            onChange={(value) => onVisibility({ ...visibility, requirePublish: value })}
+          />
+
+          <div className="overflow-x-auto border-t border-border/50">
+            <table className="w-full min-w-100 text-left text-xs">
+              <thead>
+                <tr className="border-b border-border/50 text-[10px] tracking-wide text-text-subtle uppercase">
+                  <th className="px-3 py-2 font-semibold">Shows</th>
+                  {RESULT_VISIBILITY_WINDOWS.map((window) => (
+                    <th key={window} className="px-3 py-2 text-center font-semibold">
+                      {WINDOW_LABEL[window]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {RESULT_VISIBILITY_FACETS.map((facet) => (
+                  <tr key={facet} className="border-b border-border/30 last:border-0">
+                    <td className="px-3 py-1.5 text-foreground">{FACET_LABEL[facet]}</td>
+                    {RESULT_VISIBILITY_WINDOWS.map((window) => (
+                      <td key={window} className="px-3 py-1.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={visibility[window][facet]}
+                          onChange={() => toggleFacet(window, facet)}
+                          aria-label={`${FACET_LABEL[facet]} — ${WINDOW_LABEL[window]}`}
+                          className="h-3.5 w-3.5 cursor-pointer accent-primary"
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p className="text-[11px] text-text-subtle">
+          &ldquo;After the deadline&rdquo; applies once the close date has passed, so you can reveal
+          the answer key only after everyone has finished.
+        </p>
+      </div>
+    </div>
   );
 }

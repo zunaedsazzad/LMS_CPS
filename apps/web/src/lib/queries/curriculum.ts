@@ -2,6 +2,7 @@ import "server-only";
 
 import { mediaUrl, strapiFetch, StrapiError } from "@/lib/strapi";
 import type { Capabilities } from "@/lib/permissions";
+import type { AttemptSummary } from "@/lib/assessments";
 import type {
   AccessReason,
   DisplayLesson,
@@ -32,6 +33,7 @@ interface RawItem {
   canAccess: boolean;
   accessReason: AccessReason;
   completed: boolean;
+  attemptSummary: AttemptSummary | null;
 }
 
 interface RawLesson {
@@ -102,6 +104,7 @@ export async function getCurriculum(courseDocumentId: string): Promise<Curriculu
           // web-side concern, and the CMS should not have to know it.
           url: mediaUrl(item.url),
           thumbnailUrl: mediaUrl(item.thumbnailUrl),
+          attemptSummary: item.attemptSummary ?? null,
         })),
       })),
       stats: response.meta.stats,

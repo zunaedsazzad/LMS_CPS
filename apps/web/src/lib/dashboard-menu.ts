@@ -1,4 +1,5 @@
 import {
+  Activity,
   BookOpen,
   ClipboardCheck,
   ClipboardList,
@@ -29,6 +30,7 @@ export const MENU_ITEM_IDS = [
   "batches-group",
   "batches",
   "courses",
+  "my-progress",
   "students-group",
   "manage-students",
   "students-by-course",
@@ -335,6 +337,12 @@ function instructorItems(): MenuItem[] {
       description: "The batches you are assigned to.",
     },
     {
+      id: "students-by-course",
+      label: "Students",
+      icon: GraduationCap,
+      description: "Who is enrolled on your courses, and how far each has got.",
+    },
+    {
       id: "contents",
       label: "Content library",
       icon: FileStack,
@@ -384,6 +392,12 @@ function studentItems(): MenuItem[] {
       icon: GraduationCap,
       description: "Everything you are enrolled in.",
     },
+    {
+      id: "my-progress",
+      label: "My progress",
+      icon: Activity,
+      description: "What you have reached, your scores, and when you have been working.",
+    },
     ACCOUNT_GROUP,
   ];
 }
@@ -405,6 +419,9 @@ const INSTRUCTOR_ITEM_CAPABILITY: Partial<Record<MenuItemId, CapabilityKey>> = {
   "assessment-management": "curriculum.manage",
   "exam-grading": "grading.manage",
   "assignment-grading": "grading.manage",
+  // Someone else's progress is a fact about a person, so it rides on the same
+  // capability that lets you mark their work.
+  "students-by-course": "grading.manage",
 };
 
 function instructorItemAllowed(itemId: MenuItemId, capabilities: Capabilities): boolean {

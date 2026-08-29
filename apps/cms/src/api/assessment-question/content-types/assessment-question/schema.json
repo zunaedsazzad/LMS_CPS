@@ -5,7 +5,7 @@
     "singularName": "assessment-question",
     "pluralName": "assessment-questions",
     "displayName": "Assessment Question",
-    "description": "Authored inside one assessment, not reusable on its own. `scoringKey` is server-only and must never reach a taker — see the sanitizer in the assessment controller."
+    "description": "Authored inside one assessment, not reusable on its own. MCQ carries its choices in `options`/`answerMode`; `settings` holds the per-type limits the other two need (written word cap, file-upload count/size/extensions). `scoringKey` and `feedback` are server-only and must never reach a taker \u2014 see projectQuestionForTaker in lib/assessment-content.ts."
   },
   "options": {
     "draftAndPublish": false
@@ -13,7 +13,11 @@
   "attributes": {
     "questionType": {
       "type": "enumeration",
-      "enum": ["mcq", "written", "file_upload"],
+      "enum": [
+        "mcq",
+        "written",
+        "file_upload"
+      ],
       "required": true
     },
     "prompt": {
@@ -26,8 +30,14 @@
     },
     "answerMode": {
       "type": "enumeration",
-      "enum": ["single", "multiple"],
+      "enum": [
+        "single",
+        "multiple"
+      ],
       "default": "single"
+    },
+    "settings": {
+      "type": "json"
     },
     "scoringKey": {
       "type": "json",
