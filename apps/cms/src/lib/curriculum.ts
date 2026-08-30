@@ -6,6 +6,7 @@ import {
   type ProgressContext,
 } from './item-access';
 import type { AttemptSummary } from './assessment-types';
+import type { ItemUrlSource, LessonItemType } from './lesson-items';
 import type { CoursePermissions, CourseAccessRow } from './permissions';
 import { sortByOrder } from './sort-order';
 
@@ -39,9 +40,10 @@ export function resolvePlacementConfig(value: unknown): PlacementConfig {
 
 interface RawItem {
   documentId: string;
-  itemType: 'file' | 'assessment';
+  itemType: LessonItemType;
   title: string | null;
   description: string | null;
+  textBody: string | null;
   assessmentMode: 'exam' | 'assignment' | null;
   submissionEndsAt: string | null;
   placementConfig: unknown;
@@ -55,6 +57,7 @@ interface RawItem {
     documentId: string;
     title: string;
     fileType: string | null;
+    sourceUrl: string | null;
     durationSeconds: number | null;
     fileSizeBytes: string | number | null;
     uploadStatus: string;
@@ -73,14 +76,39 @@ interface RawLesson {
 
 export interface DisplayItem {
   documentId: string;
-  itemType: 'file' | 'assessment';
+  itemType: LessonItemType;
   /** The placement override, or the file/assessment's own title. */
   displayTitle: string;
+  /**
+   * The override alone, null when there is none.
+   *
+   * Sent alongside `displayTitle` so the editor can tell "no override, showing
+   * the library's name" from "overridden to that same name" — seeding a form
+   * from `displayTitle` would turn the first into the second on the next save,
+   * quietly cutting the placement loose from the library it borrows its name
+   * from.
+   */
+  titleOverride: string | null;
   description: string | null;
+  /**
+   * The written lesson, for a `text` item.
+   *
+   * Null whenever `canAccess` is false, for exactly the same reason `url` is —
+   * a locked lesson must not ship its content and rely on the UI to hide it.
+   */
+  textBody: string | null;
   thumbnailUrl: string | null;
   fileType: string | null;
   /** Null whenever `canAccess` is false — a locked item never leaks a path. */
   url: string | null;
+  /**
+   * Whether `url` points at our own storage or somewhere an author typed.
+   *
+   * ⚠️ The content proxy keys off this: it may stream an `upload` and must
+   * never fetch an `external`, which would make it a server-side request
+   * forgery primitive.
+   */
+  urlSource: ItemUrlSource | null;
   durationSeconds: number | null;
   fileSizeBytes: number | null;
   uploadStatus: string | null;
@@ -138,7 +166,14 @@ export async function loadLessonTree(
         populate: {
           thumbnail: { fields: ['url'] },
           libraryFile: {
-            fields: ['title', 'fileType', 'durationSeconds', 'fileSizeBytes', 'uploadStatus'],
+            fields: [
+              'title',
+              'fileType',
+              'sourceUrl',
+              'durationSeconds',
+              'fileSizeBytes',
+              'uploadStatus',
+            ],
             populate: { asset: { fields: ['url'] } },
           },
           assessment: { fields: ['title'] },
@@ -255,14 +290,33 @@ export function shapeCurriculum(
       const file = item.libraryFile;
       const size = file?.fileSizeBytes;
 
+      /*
+       * A library row is either uploaded bytes or a pasted address, never both
+       * — the library controller enforces that. The source travels with the URL
+       * because the content proxy is only allowed to fetch the first kind.
+       */
+      const resolvedUrl = file ? (file.sourceUrl ?? file.asset?.url ?? null) : null;
+      const urlSource: ItemUrlSource | null = !resolvedUrl
+        ? null
+        : file?.sourceUrl
+          ? 'external'
+          : 'upload';
+
       items.push({
         documentId: item.documentId,
         itemType: item.itemType,
+        // A text item has no library file or assessment to borrow a name from,
+        // so its own title is the only one it will ever have.
         displayTitle: item.title?.trim() || file?.title || item.assessment?.title || 'Untitled',
+        titleOverride: item.title?.trim() || null,
         description: item.description,
+        // Nulled by the same guard as `url`: access that only hides the reader
+        // is not access control.
+        textBody: access.canAccess ? (item.textBody ?? null) : null,
         thumbnailUrl: item.thumbnail?.url ?? null,
         fileType: file?.fileType ?? null,
-        url: access.canAccess ? (file?.asset?.url ?? null) : null,
+        url: access.canAccess ? resolvedUrl : null,
+        urlSource: access.canAccess ? urlSource : null,
         durationSeconds: file?.durationSeconds ?? null,
         fileSizeBytes: size === null || size === undefined ? null : Number(size),
         uploadStatus: file?.uploadStatus ?? null,

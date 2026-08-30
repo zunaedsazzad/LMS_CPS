@@ -11,6 +11,7 @@
 import type { Core } from '@strapi/strapi';
 
 import { finalizeIfExpired, ATTEMPT_FIELDS, type AttemptRow } from './attempts';
+import type { LessonItemType } from './lesson-items';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Raw reads
@@ -292,7 +293,7 @@ export interface ActivityEvent {
   title: string;
   courseId: string | null;
   courseName: string;
-  itemType: 'file' | 'assessment' | null;
+  itemType: LessonItemType | null;
   pointsEarned: number | null;
   maxPoints: number | null;
   isLate: boolean;
@@ -300,7 +301,7 @@ export interface ActivityEvent {
 
 /** Newest first, capped. `item_opened` is the honest name for a progress row. */
 export function buildActivity(
-  progress: (ProgressRow & { title: string; itemType: 'file' | 'assessment' | null })[],
+  progress: (ProgressRow & { title: string; itemType: LessonItemType | null })[],
   attempts: AttemptWithItem[],
   courseNames: Map<string, string>,
   limit = 50

@@ -1,3 +1,4 @@
+import type { LessonItemType } from './lesson-items';
 import type { CoursePermissions, CourseAccessRow } from './permissions';
 
 /**
@@ -27,7 +28,7 @@ export interface ItemAccessResult {
 
 export interface ItemAccessInput {
   documentId?: string;
-  itemType: 'file' | 'assessment';
+  itemType: LessonItemType;
   freePreview: boolean;
   isHidden: boolean;
   scheduledDate: string | Date | null;

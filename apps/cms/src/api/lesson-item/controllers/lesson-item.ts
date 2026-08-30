@@ -14,6 +14,7 @@ import { errors } from "@strapi/utils";
 import type { Context } from "koa";
 
 import { getViewer, refuse, requireCourseCapability } from "../../../lib/guards";
+import { isLessonItemType, LESSON_ITEM_TYPES } from "../../../lib/lesson-items";
 import { managedCourseFilter } from "../../../lib/permissions";
 import { appendKey, keyForMove, sortByOrder } from "../../../lib/sort-order";
 
@@ -41,7 +42,7 @@ async function bindLesson(
   return lesson;
 }
 
-/** The (lesson, course) a lesson item belongs to. */
+/** The (lesson, course, kind) a lesson item belongs to. */
 async function locate(strapi: Core.Strapi, itemId: string) {
   const item = await strapi.documents("api::lesson-item.lesson-item").findOne({
     documentId: itemId,
@@ -53,12 +54,16 @@ async function locate(strapi: Core.Strapi, itemId: string) {
   });
   if (!item) return null;
   const typed = item as {
+    itemType?: string;
     lesson?: { documentId?: string };
     course?: { documentId?: string };
   };
   return {
     lessonId: typed.lesson?.documentId ?? null,
     courseId: typed.course?.documentId ?? null,
+    // Carried so `update` can refuse a body on something that is not a written
+    // lesson, without a second read.
+    itemType: typed.itemType ?? null,
   };
 }
 
@@ -131,22 +136,47 @@ export default factories.createCoreController(
       // Bound BEFORE anything else in the body is looked at.
       await bindLesson(strapi, lessonId, courseDocumentId);
 
-      const itemType = body.itemType === "assessment" ? "assessment" : "file";
+      /*
+       * ⚠️ An allowlist, NOT a coercion.
+       *
+       * This used to read `body.itemType === "assessment" ? "assessment" :
+       * "file"`, which silently turned every unrecognised value into a file and
+       * then rejected it with "A library file is required" — a baffling error
+       * for a correct request naming a type this did not know about yet.
+       */
+      if (!isLessonItemType(body.itemType)) {
+        throw new ValidationError(
+          `itemType must be one of: ${LESSON_ITEM_TYPES.join(", ")}`,
+        );
+      }
+      const itemType = body.itemType;
+
       const libraryFile =
         typeof body.libraryFile === "string" ? body.libraryFile : null;
       const assessment =
         typeof body.assessment === "string" ? body.assessment : null;
+      const textBody =
+        typeof body.textBody === "string" ? body.textBody.trim() : "";
 
-      // Exactly the one matching `itemType` must be populated. A placement that
-      // names neither renders as a blank row nobody can open or delete.
+      // Exactly the one thing that gives this row its content must be present.
+      // A row that carries none renders as a blank line nobody can open.
       if (itemType === "file" && !libraryFile) {
         throw new ValidationError("A library file is required");
       }
       if (itemType === "assessment" && !assessment) {
         throw new ValidationError("An assessment is required");
       }
+      if (itemType === "text" && !textBody) {
+        throw new ValidationError("A written lesson needs a body");
+      }
 
-      const freePreview = itemType === "file" && body.freePreview === true;
+      /*
+       * Free preview is offered to everything that is not an assessment, which
+       * is what `lib/item-access.ts` has always honoured. It used to be gated on
+       * `file` here, so the ladder would have admitted a preview the create path
+       * could never set — one rule, stated the same way in both places.
+       */
+      const freePreview = itemType !== "assessment" && body.freePreview === true;
       // Mutually exclusive in practice: a free preview is a teaser for
       // outsiders, so it cannot also be staff-only.
       const isHidden = !freePreview && body.isHidden === true;
@@ -166,6 +196,7 @@ export default factories.createCoreController(
         course: courseDocumentId,
         libraryFile: itemType === "file" ? libraryFile : null,
         assessment: itemType === "assessment" ? assessment : null,
+        textBody: itemType === "text" ? textBody : null,
         title:
           typeof body.title === "string" ? body.title.trim() || null : null,
         description:
@@ -238,6 +269,23 @@ export default factories.createCoreController(
       if (typeof body.freePreview === "boolean")
         data.freePreview = body.freePreview;
       if (typeof body.isHidden === "boolean") data.isHidden = body.isHidden;
+
+      /*
+       * The body of a written lesson IS its content, so unlike `libraryFile`
+       * and `assessment` — whose targets are deliberately immutable — it has to
+       * be editable. A lesson nobody can correct a typo in is not usable.
+       *
+       * Emptying it is refused rather than accepted: a text item with no body
+       * is the blank unopenable row the create path already rejects.
+       */
+      if (typeof body.textBody === "string") {
+        const textBody = body.textBody.trim();
+        if (!textBody) throw new ValidationError("A written lesson needs a body");
+        if (located.itemType !== "text") {
+          throw new ValidationError("Only a written lesson has a body");
+        }
+        data.textBody = textBody;
+      }
 
       const scheduledDate = readDate(body.scheduledDate);
       if (scheduledDate !== undefined) data.scheduledDate = scheduledDate;

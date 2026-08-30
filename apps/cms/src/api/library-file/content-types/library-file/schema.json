@@ -5,7 +5,7 @@
     "singularName": "library-file",
     "pluralName": "library-files",
     "displayName": "Library File",
-    "description": "A file uploaded ONCE and placed many times. It reaches a course only through a lesson item, which is why editing is edit-in-place and deleting cascades across courses."
+    "description": "A piece of content added ONCE and placed many times. It reaches a course only through a lesson item, which is why editing is edit-in-place and deleting cascades across courses. A row is either uploaded bytes (`asset`) or a reference to somewhere else (`sourceUrl`) — exactly one, never both, enforced by the controller."
   },
   "options": {
     "draftAndPublish": false
@@ -15,6 +15,11 @@
       "type": "string",
       "required": true,
       "maxLength": 255
+    },
+    "sourceUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "An external address — a YouTube or Vimeo video, a direct media file, or a page. ⚠️ NEVER fetched by the server: it is embedded or linked client-side. Pointing the content proxy at an author-supplied URL would make it a server-side request forgery primitive."
     },
     "fileType": {
       "type": "enumeration",

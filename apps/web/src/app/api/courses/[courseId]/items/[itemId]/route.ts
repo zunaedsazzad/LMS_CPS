@@ -35,6 +35,11 @@ export async function PATCH(
     const allowed = [
       "title",
       "description",
+      // The body of a written lesson IS its content, so unlike a placement's
+      // target — `libraryFile` and `assessment` are deliberately immutable — it
+      // has to stay editable. A lesson nobody can fix a typo in is not usable.
+      // Strapi refuses this field on any other item type.
+      "textBody",
       "freePreview",
       "isHidden",
       "scheduledDate",

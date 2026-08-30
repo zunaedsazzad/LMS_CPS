@@ -1,6 +1,7 @@
 import {
   Check,
   ClipboardList,
+  ExternalLink,
   File,
   FileText,
   Headphones,
@@ -10,6 +11,7 @@ import {
   Package,
   Play,
   Table,
+  Text,
 } from "lucide-react";
 
 import type { DisplayLessonItem } from "@/lib/types";
@@ -38,6 +40,17 @@ export function TypeGlyph({
     );
   }
 
+  if (item.itemType === "text") return <Text className={className} />;
+
+  /*
+   * A link that is not a player gets its own glyph. A YouTube video and an
+   * uploaded mp4 are the same thing to a learner and share the play icon, but
+   * "this opens somewhere else" is worth saying before they click.
+   */
+  if (item.urlSource === "external" && item.fileType === "others") {
+    return <ExternalLink className={className} />;
+  }
+
   switch (item.fileType) {
     case "video":
       return <Play className={className} />;
@@ -61,6 +74,10 @@ export function itemTypeLabel(item: DisplayLessonItem): string {
   if (item.itemType === "assessment") {
     return item.assessmentMode === "assignment" ? "Assignment" : "Exam";
   }
+  if (item.itemType === "text") return "Reading";
+  // Named by where it lives rather than what it is: "Link" tells a learner the
+  // one thing that distinguishes it — that it leaves the course.
+  if (item.urlSource === "external" && item.fileType === "others") return "Link";
   switch (item.fileType) {
     case "video":
       return "Video";
@@ -103,7 +120,7 @@ export function ItemIconWell({
     ? "bg-muted text-muted-foreground"
     : item.completed
       ? "bg-status-success-soft text-status-success-foreground"
-      : active || item.itemType === "assessment" || item.fileType === "video"
+      : active || item.itemType !== "file" || item.fileType === "video"
         ? "bg-primary/15 text-primary"
         : "bg-muted text-muted-foreground";
 

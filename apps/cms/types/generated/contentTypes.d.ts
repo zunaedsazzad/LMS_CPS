@@ -1051,7 +1051,7 @@ export interface ApiLessonItemProgressLessonItemProgress
 export interface ApiLessonItemLessonItem extends Struct.CollectionTypeSchema {
   collectionName: 'lesson_items';
   info: {
-    description: 'A PLACEMENT of a library file or an assessment into a lesson \u2014 not content itself. The content is platform-owned and reusable; editing it updates every placement.';
+    description: "A lesson's content, one row per piece. `file` and `assessment` are PLACEMENTS of a reusable, platform-owned thing \u2014 editing that thing updates every placement. `text` is the exception: its body is written here, for this lesson, because a written passage belongs to the lesson it was written for rather than to a shared library.";
     displayName: 'Lesson Item';
     pluralName: 'lesson-items';
     singularName: 'lesson-item';
@@ -1077,7 +1077,7 @@ export interface ApiLessonItemLessonItem extends Struct.CollectionTypeSchema {
     isHidden: Schema.Attribute.Boolean &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<false>;
-    itemType: Schema.Attribute.Enumeration<['file', 'assessment']> &
+    itemType: Schema.Attribute.Enumeration<['file', 'assessment', 'text']> &
       Schema.Attribute.Required;
     lesson: Schema.Attribute.Relation<'manyToOne', 'api::lesson.lesson'>;
     libraryFile: Schema.Attribute.Relation<
@@ -1101,6 +1101,7 @@ export interface ApiLessonItemLessonItem extends Struct.CollectionTypeSchema {
         maxLength: 64;
       }>;
     submissionEndsAt: Schema.Attribute.DateTime;
+    textBody: Schema.Attribute.RichText;
     thumbnail: Schema.Attribute.Media<'images'>;
     title: Schema.Attribute.String &
       Schema.Attribute.SetMinMaxLength<{
@@ -1161,7 +1162,7 @@ export interface ApiLessonLesson extends Struct.CollectionTypeSchema {
 export interface ApiLibraryFileLibraryFile extends Struct.CollectionTypeSchema {
   collectionName: 'library_files';
   info: {
-    description: 'A file uploaded ONCE and placed many times. It reaches a course only through a lesson item, which is why editing is edit-in-place and deleting cascades across courses.';
+    description: 'A piece of content added ONCE and placed many times. It reaches a course only through a lesson item, which is why editing is edit-in-place and deleting cascades across courses. A row is either uploaded bytes (`asset`) or a reference to somewhere else (`sourceUrl`) \u2014 exactly one, never both, enforced by the controller.';
     displayName: 'Library File';
     pluralName: 'library-files';
     singularName: 'library-file';
@@ -1204,6 +1205,10 @@ export interface ApiLibraryFileLibraryFile extends Struct.CollectionTypeSchema {
       'api::lesson-item.lesson-item'
     >;
     publishedAt: Schema.Attribute.DateTime;
+    sourceUrl: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 2048;
+      }>;
     title: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.SetMinMaxLength<{

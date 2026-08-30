@@ -11,6 +11,7 @@ import {
   Headphones,
   ImageIcon,
   Layers,
+  Link as LinkIcon,
   LoaderCircle,
   Package,
   Pencil,
@@ -39,6 +40,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -47,6 +49,7 @@ import { Field, Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, apiDelete, apiGet, apiPatch, apiPost, queryString } from "@/lib/api-client";
 import { useAsyncData, useDebounced } from "@/lib/hooks";
+import { classifyExternalUrl } from "@/lib/external-media";
 import { FILE_TYPE_LABEL, LIBRARY_UPLOAD_ACCEPT } from "@/lib/file-types";
 import type { LibraryOverview, Placement } from "@/lib/queries/library";
 import { FILE_TYPES, type FileType, type LibraryFileRow } from "@/lib/types";
@@ -593,10 +596,15 @@ function UploadForm({
   onUploaded: () => void;
 }) {
   const toast = useToast();
+  const [mode, setMode] = React.useState<"upload" | "link">("upload");
   const [file, setFile] = React.useState<File | null>(null);
+  const [linkUrl, setLinkUrl] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
+
+  const media = mode === "link" ? classifyExternalUrl(linkUrl) : null;
+  const ready = mode === "upload" ? file !== null : media !== null;
 
   function pick(next: File | null) {
     setFile(next);
@@ -606,19 +614,29 @@ function UploadForm({
   }
 
   async function submit() {
-    if (!file) return;
+    if (!ready) return;
     setBusy(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("title", title.trim() || file.name);
-      await apiPost("/api/library-files", form);
+      if (mode === "link" && media) {
+        // JSON rather than multipart — that is what the route keys off to tell
+        // a link from an upload.
+        await apiPost("/api/library-files", { url: media.url, title: title.trim() || undefined });
+      } else if (file) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("title", title.trim() || file.name);
+        await apiPost("/api/library-files", form);
+      }
       onOpenChange(false);
       onUploaded();
     } catch (error) {
       toast.add(
         "error",
-        error instanceof ApiClientError ? error.message : "That upload did not complete.",
+        error instanceof ApiClientError
+          ? error.message
+          : mode === "link"
+            ? "That link could not be added."
+            : "That upload did not complete.",
       );
     } finally {
       setBusy(false);
@@ -629,8 +647,64 @@ function UploadForm({
     <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Add to the library</DialogTitle>
+          <DialogDescription>
+            Either way it becomes a library entry: added once, placed in as many
+            lessons as you like, and counted in the deletion preview.
+          </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
+          <div className="flex items-center gap-1 rounded-lg border border-border p-1">
+            {(
+              [
+                ["upload", "Upload a file", Upload],
+                ["link", "Paste a link", LinkIcon],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setMode(value)}
+                className={cn(
+                  "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  mode === value
+                    ? "bg-primary text-primary-foreground"
+                    : "text-text-subtle hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mode === "link" ? (
+            <div className="space-y-2">
+              <Input
+                value={linkUrl}
+                onChange={(event) => setLinkUrl(event.target.value)}
+                placeholder="https://www.youtube.com/watch?v=…"
+                inputMode="url"
+              />
+              <p
+                className={cn(
+                  "text-xs",
+                  media
+                    ? "text-status-success-foreground"
+                    : linkUrl.trim()
+                      ? "text-status-warning-foreground"
+                      : "text-text-subtle",
+                )}
+              >
+                {media
+                  ? media.kind === "page"
+                    ? `Shown as a link that opens ${media.host} in a new tab.`
+                    : `Plays in the lesson, from ${media.host}.`
+                  : linkUrl.trim()
+                    ? "That needs to be a full address starting with http:// or https://"
+                    : "A YouTube or Vimeo video, a direct media file, or any page."}
+              </p>
+            </div>
+          ) : (
           <label
             onDragOver={(event) => {
               event.preventDefault();
@@ -667,8 +741,16 @@ function UploadForm({
               onChange={(event) => pick(event.target.files?.[0] ?? null)}
             />
           </label>
+          )}
 
-          <Field label="Title" hint="Shown wherever a placement sets no override.">
+          <Field
+            label="Title"
+            hint={
+              mode === "link"
+                ? "Shown wherever a placement sets no override. Blank names it after the site."
+                : "Shown wherever a placement sets no override."
+            }
+          >
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -680,8 +762,14 @@ function UploadForm({
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button size="sm" disabled={!file || busy} onClick={() => void submit()}>
-            {busy ? "Uploading…" : "Upload"}
+          <Button size="sm" disabled={!ready || busy} onClick={() => void submit()}>
+            {busy
+              ? mode === "link"
+                ? "Adding…"
+                : "Uploading…"
+              : mode === "link"
+                ? "Add link"
+                : "Upload"}
           </Button>
         </DialogFooter>
     </DialogContent>

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { PostCard } from "@/components/blog/post-card";
 import { Badge } from "@/components/ui/badge";
+import { renderMarkdown } from "@/lib/markdown";
 import { getBlogPostBySlug, listBlogPosts } from "@/lib/queries/blog";
 import { formatDate } from "@/lib/utils";
 
@@ -113,19 +114,16 @@ export default async function BlogPostPage({ params }: PageProps) {
         )}
 
         {/*
-         * ⚠️ Rendered as TEXT, not as HTML.
-         *
-         * The body is authored by a Content Manager, so it is not hostile — but
-         * `dangerouslySetInnerHTML` here would make every future way of getting
-         * text into this column (an import, a paste, a migration) an XSS
-         * question. `whitespace-pre-wrap` keeps the author's paragraphs and
-         * line breaks without ever parsing markup.
+         * ⚠️ Markdown compiled to React elements — never an HTML string, and
+         * `dangerouslySetInnerHTML` is never used. The body is authored by a
+         * Content Manager, so it is not hostile, but every future way of
+         * getting text into this column (an import, a paste, a migration) would
+         * otherwise become an XSS question. Markup an author types is escaped
+         * by React and shows as characters. See `lib/markdown.tsx`.
          */}
-        <div className="mx-auto mt-8 max-w-3xl">
+        <div className="mx-auto mt-8 max-w-3xl text-base leading-[1.85] text-foreground">
           {post.body ? (
-            <p className="text-base leading-[1.85] whitespace-pre-wrap text-foreground">
-              {post.body}
-            </p>
+            renderMarkdown(post.body)
           ) : (
             <p className="text-sm text-text-subtle">This post has no body yet.</p>
           )}

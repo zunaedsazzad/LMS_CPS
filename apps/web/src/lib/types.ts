@@ -90,7 +90,36 @@ export interface Lesson extends StrapiEntry {
 
 import type { AttemptSummary } from "@/lib/assessments";
 
-export type LessonItemType = "file" | "assessment";
+/**
+ * What a lesson item can be.
+ *
+ * `file` and `assessment` are placements of a reusable, platform-owned thing.
+ * `text` is written for the lesson it sits in — a passage belongs to the lesson
+ * it was written for, not to a shared library.
+ *
+ * ⚠️ A `const` array with a guard, like `FILE_TYPES` below, so the API routes
+ * validate against one source of truth. They used to read
+ * `body.itemType === "assessment" ? "assessment" : "file"`, which silently
+ * turned an unrecognised value into a file and then rejected it for having no
+ * file attached. The mirror is `apps/cms/src/lib/lesson-items.ts`.
+ */
+export const LESSON_ITEM_TYPES = ["file", "assessment", "text"] as const;
+
+export type LessonItemType = (typeof LESSON_ITEM_TYPES)[number];
+
+export function isLessonItemType(value: unknown): value is LessonItemType {
+  return typeof value === "string" && (LESSON_ITEM_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * Where an item's URL points.
+ *
+ * ⚠️ Security, not presentation. `upload` is our own storage and the content
+ * proxy may stream it; `external` is an address an author typed and the server
+ * must never fetch — that would make the proxy a request-forgery primitive.
+ */
+export type ItemUrlSource = "upload" | "external";
+
 export type AssessmentMode = "exam" | "assignment";
 
 export const FILE_TYPES = [
@@ -210,11 +239,22 @@ export interface DisplayLessonItem {
   itemType: LessonItemType;
   /** The placement override, or the file/assessment's own title. */
   displayTitle: string;
+  /** The override alone — null means it is borrowing the library's name. */
+  titleOverride: string | null;
   description: string | null;
+  /**
+   * The written lesson, for a `text` item.
+   *
+   * Null whenever `canAccess` is false, for the same reason `url` is — a locked
+   * lesson must not ship its content and trust the UI to hide it.
+   */
+  textBody: string | null;
   thumbnailUrl: string | null;
   fileType: FileType | null;
   /** Null whenever `canAccess` is false — a locked item never leaks a path. */
   url: string | null;
+  /** Whether `url` is our storage or an author's address. See `ItemUrlSource`. */
+  urlSource: ItemUrlSource | null;
   durationSeconds: number | null;
   fileSizeBytes: number | null;
   uploadStatus: UploadStatus | null;

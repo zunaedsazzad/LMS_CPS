@@ -8,6 +8,8 @@
  * someone skipped count the same as a paper they sat.
  */
 
+import type { LessonItemType } from "@/lib/types";
+
 export interface HeatmapDay {
   total: number;
   opened: number;
@@ -67,7 +69,7 @@ export interface ActivityEvent {
   title: string;
   courseId: string | null;
   courseName: string;
-  itemType: "file" | "assessment" | null;
+  itemType: LessonItemType | null;
   pointsEarned: number | null;
   maxPoints: number | null;
   isLate: boolean;

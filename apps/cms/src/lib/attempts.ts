@@ -31,6 +31,7 @@ import {
 } from './assessment-types';
 import { resolvePlacementConfig, type PlacementConfig } from './curriculum';
 import { sortByOrder } from './sort-order';
+import type { LessonItemType } from './lesson-items';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Placement
@@ -38,7 +39,7 @@ import { sortByOrder } from './sort-order';
 
 export interface Placement {
   itemId: string;
-  itemType: 'file' | 'assessment';
+  itemType: LessonItemType;
   courseId: string | null;
   lessonId: string | null;
   assessmentId: string | null;

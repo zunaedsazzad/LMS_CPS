@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Lock,
   NotebookPen,
+  Pencil,
 } from "lucide-react";
 import * as React from "react";
 
@@ -18,11 +19,14 @@ import {
   PreviewPaperButton,
 } from "@/components/courses/curriculum/assessment-preview";
 import { AssessmentTaker } from "@/components/courses/curriculum/assessment-taker";
+import { ItemEditor } from "@/components/courses/curriculum/item-editor";
 import { itemTypeLabel } from "@/components/courses/curriculum/item-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, apiDelete, apiPost } from "@/lib/api-client";
+import { classifyExternalUrl } from "@/lib/external-media";
+import { renderMarkdown } from "@/lib/markdown";
 import type { DisplayLessonItem } from "@/lib/types";
 import { cn, formatBytes, formatDate, formatDuration } from "@/lib/utils";
 
@@ -46,6 +50,8 @@ export function ItemViewer({
   nextItem,
   onNavigate,
 }: ItemViewerProps) {
+  const [editing, setEditing] = React.useState(false);
+
   /*
    * A video's player renders FIRST with the header beneath it; everything else
    * gets the header on top. The player is what the learner came for, and
@@ -95,11 +101,26 @@ export function ItemViewer({
           canManage={canManage}
           onNavigate={onNavigate}
         />
-        {/* A file only. An assessment is completed by submitting it, and a
-            button here would let someone clear a sequential gate without
-            sitting the paper. Staff have no progress of their own to record. */}
-        {!canManage && item.canAccess && item.itemType === "file" && (
+        {/*
+          Everything except an assessment, which is completed by submitting it —
+          a button here would let someone clear a sequential gate without sitting
+          the paper. Staff have no progress of their own to record.
+
+          ⚠️ Written as "not an assessment", not "is a file". Gated on `file`
+          this would give a reading no way to be completed at all, and because
+          only assessments can be marked optional, a reading in a sequential
+          course would become a wall nothing after it could ever pass.
+        */}
+        {!canManage && item.canAccess && item.itemType !== "assessment" && (
           <ReachedButton item={item} courseId={courseId} onChanged={onCompleted} />
+        )}
+        {/* Before this there was no way to fix a placed item at all — the only
+            correction available was delete and re-add. */}
+        {canManage && (
+          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </Button>
         )}
       </div>
     </div>
@@ -112,6 +133,21 @@ export function ItemViewer({
         <ItemBody item={item} courseId={courseId} canManage={canManage} onCompleted={onCompleted} />
       </div>
       {headerBelow && header}
+
+      {canManage && editing && (
+        <ItemEditor
+          // Keyed so opening it for another item mounts a fresh form rather
+          // than carrying the previous one's values across.
+          key={item.documentId}
+          item={item}
+          courseId={courseId}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(false);
+          }}
+          onSaved={onCompleted}
+        />
+      )}
     </div>
   );
 }
@@ -194,6 +230,25 @@ function ItemBody({
     );
   }
 
+  /*
+   * ⚠️ Both of these sit ABOVE the `!item.url` guard below. A reading has no
+   * URL by definition, so placed after it a written lesson would dead-end at
+   * "This item has no file attached."
+   */
+  if (item.itemType === "text") {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
+        {/* Markdown compiled to React elements — never an HTML string, so what
+            an author typed can never become markup. See `lib/markdown.tsx`. */}
+        <div className="text-foreground">{renderMarkdown(item.textBody)}</div>
+      </div>
+    );
+  }
+
+  if (item.url && item.urlSource === "external") {
+    return <ExternalItem item={item} url={item.url} />;
+  }
+
   if (!item.url) {
     return (
       <div className="flex h-full min-h-100 items-center justify-center p-8 text-center">
@@ -255,6 +310,76 @@ function ItemBody({
     default:
       return <DownloadPanel item={item} src={src} />;
   }
+}
+
+/**
+ * A library entry that points somewhere else.
+ *
+ * ⚠️ The URL goes straight into the `iframe`/`video`/`href` and is **never**
+ * fetched by our server. The content proxy exists to keep a stored asset's
+ * storage path off the browser and to strip the CMS's `X-Frame-Options`;
+ * a public third-party address needs neither, and routing it through the proxy
+ * would turn that endpoint into a server-side request forgery primitive.
+ *
+ * `classifyExternalUrl` re-checks the protocol here rather than trusting the
+ * stored value — the write path validates too, but a row could predate a rule.
+ */
+function ExternalItem({ item, url }: { item: DisplayLessonItem; url: string }) {
+  const media = classifyExternalUrl(url);
+
+  if (!media) {
+    return (
+      <div className="flex h-full min-h-100 items-center justify-center p-8 text-center">
+        <p className="text-sm text-muted-foreground">This link cannot be opened.</p>
+      </div>
+    );
+  }
+
+  if (media.embedUrl) {
+    return (
+      <iframe
+        src={media.embedUrl}
+        title={item.displayTitle}
+        className="aspect-video w-full border-0 bg-black"
+        // `allowFullScreen` alone is not enough for either provider's player.
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        // The embed is a third party: keep it from reading our URL, and from
+        // navigating the page it is embedded in.
+        referrerPolicy="strict-origin-when-cross-origin"
+        sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+        allowFullScreen
+      />
+    );
+  }
+
+  if (media.kind === "media") {
+    return item.fileType === "audio" ? (
+      <div className="flex h-full min-h-60 items-center justify-center p-8">
+        <audio src={media.url} controls className="w-full max-w-lg" />
+      </div>
+    ) : (
+      <video src={media.url} controls className="aspect-video w-full bg-black" />
+    );
+  }
+
+  // Not something we can play, so the honest thing is to say where it goes.
+  return (
+    <div className="flex h-full min-h-100 flex-col items-center justify-center gap-3 p-8 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <ExternalLink className="h-7 w-7" />
+      </span>
+      <p className="text-sm font-medium text-foreground">{item.displayTitle}</p>
+      <p className="max-w-sm text-xs text-muted-foreground">
+        This opens {media.host} in a new tab.
+      </p>
+      <Button asChild size="sm" className="mt-1">
+        <a href={media.url} target="_blank" rel="noopener noreferrer">
+          <ExternalLink className="h-4 w-4" />
+          Open the link
+        </a>
+      </Button>
+    </div>
+  );
 }
 
 function DownloadPanel({ item, src }: { item: DisplayLessonItem; src: string }) {

@@ -7,18 +7,23 @@ import type {
   AccessReason,
   DisplayLesson,
   FileType,
+  ItemUrlSource,
+  LessonItemType,
   PlacementConfig,
   UploadStatus,
 } from "@/lib/types";
 
 interface RawItem {
   documentId: string;
-  itemType: "file" | "assessment";
+  itemType: LessonItemType;
   displayTitle: string;
+  titleOverride: string | null;
   description: string | null;
+  textBody: string | null;
   thumbnailUrl: string | null;
   fileType: FileType | null;
   url: string | null;
+  urlSource: ItemUrlSource | null;
   durationSeconds: number | null;
   fileSizeBytes: number | null;
   uploadStatus: UploadStatus | null;

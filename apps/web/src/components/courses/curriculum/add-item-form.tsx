@@ -1,6 +1,17 @@
 "use client";
 
-import { ArrowLeft, FileStack, ListChecks, Search, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  FileStack,
+  Link as LinkIcon,
+  ListChecks,
+  Pencil,
+  Search,
+  Text,
+  TriangleAlert,
+} from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,8 +29,10 @@ import {
   type ResultVisibilityFacet,
   type ResultVisibilityWindowKey,
 } from "@/lib/assessments";
+import { classifyExternalUrl, type ExternalMedia } from "@/lib/external-media";
 import { FILE_TYPE_LABEL } from "@/lib/file-types";
 import { useAsyncData, useDebounced } from "@/lib/hooks";
+import { renderMarkdown } from "@/lib/markdown";
 import type { LibraryFileRow } from "@/lib/types";
 import { cn, formatBytes } from "@/lib/utils";
 
@@ -41,17 +54,40 @@ interface AssessmentListResponse {
   meta: { total: number };
 }
 
-type Source = "file" | "assessment";
+/**
+ * Which of the four things this form is adding.
+ *
+ * It doubles as the wire value for `itemType`, except for `link` — a link is a
+ * library entry, so it is created in the library and then placed as a `file`.
+ * That is the whole reason a pasted video is reusable across courses.
+ */
+type Source = "file" | "assessment" | "text" | "link";
+
+/** What the title field says before the thing being placed has a name. */
+const TITLE_PLACEHOLDER: Record<Source, string> = {
+  file: "Pick a file first",
+  assessment: "Pick an assessment first",
+  text: "Name this reading",
+  link: "Name this link",
+};
 
 /**
- * Places a library file or an assessment into a lesson.
+ * Adds content to a lesson.
  *
- * Two steps in one screen: pick the thing, then describe the placement. What is
- * set here belongs to the PLACEMENT — a title override, a description, whether
- * it is a free preview, when it unlocks, and for an assessment the mode, the
- * clock and the result-visibility matrix. The content's own title and questions
- * belong to its library and are edited there, which is what lets one
- * assessment be an exam in one course and an assignment in another.
+ * Two steps in one screen: choose or write the thing, then describe the
+ * placement. What is set on the right belongs to the PLACEMENT — a title
+ * override, a description, whether it is a free preview, when it unlocks, and
+ * for an assessment the mode, the clock and the result-visibility matrix. A
+ * file's or assessment's own content belongs to its library and is edited
+ * there, which is what lets one assessment be an exam in one course and an
+ * assignment in another.
+ *
+ * A **reading** is the exception: its body is written here and stored on the
+ * placement, because a passage belongs to the lesson it was written for.
+ *
+ * A **link** is not a fourth item type. It creates a library entry and places
+ * it as a file, so a video pasted once is reusable, counted and covered by the
+ * deletion-impact preview like everything else in the library.
  */
 export function AddItemForm({
   courseId,
@@ -72,6 +108,13 @@ export function AddItemForm({
   const [isHidden, setIsHidden] = React.useState(false);
   const [scheduledDate, setScheduledDate] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+
+  // Reading-only.
+  const [textBody, setTextBody] = React.useState("");
+  const [previewing, setPreviewing] = React.useState(false);
+
+  // Link-only.
+  const [linkUrl, setLinkUrl] = React.useState("");
 
   // Assessment-only placement settings.
   const [mode, setMode] = React.useState<"exam" | "assignment">("exam");
@@ -101,32 +144,71 @@ export function AddItemForm({
   const files = data?.data ?? [];
   const assessments = assessmentData?.data ?? [];
 
-  const chosen = source === "file" ? selected : selectedAssessment;
+  const chosen = source === "file" ? selected : source === "assessment" ? selectedAssessment : null;
   const chosenTitle = chosen?.title ?? null;
+
+  const linkMedia = source === "link" ? classifyExternalUrl(linkUrl) : null;
+
+  /*
+   * ⚠️ Per-source, not "did you pick something".
+   *
+   * This used to be `chosen !== null`, which is a binary fallthrough: a source
+   * with no picker resolves to null, so every field stayed disabled and the
+   * submit button never enabled. A reading is ready when it has a body; a link
+   * when its URL parses.
+   */
+  const ready =
+    source === "file"
+      ? selected !== null
+      : source === "assessment"
+        ? selectedAssessment !== null
+        : source === "text"
+          ? textBody.trim().length > 0
+          : linkMedia !== null;
+
+  /** Whether this source picks from a list rather than authoring in place. */
+  const usesPicker = source === "file" || source === "assessment";
 
   function switchSource(next: Source) {
     setSource(next);
-    // The two pickers hold different things, and a stale selection from the
-    // other one would be placed by a form that no longer shows it.
+    // Each source holds something different, and a stale selection from another
+    // one would be placed by a form that no longer shows it.
     setSelected(null);
     setSelectedAssessment(null);
   }
 
   async function place() {
-    if (!chosen) return;
+    if (!ready) return;
     setSaving(true);
     try {
+      /*
+       * A link becomes a library entry first, then a normal file placement.
+       * That one extra call is what buys reuse: the same video pasted into
+       * another lesson is the same row, so it carries a placement count and
+       * appears in the deletion-impact preview like every other library entry.
+       */
+      let libraryFileId = selected?.documentId;
+      if (source === "link" && linkMedia) {
+        const created = await apiPost<{ data: { documentId: string } }>("/api/library-files", {
+          url: linkMedia.url,
+          title: title.trim() || undefined,
+        });
+        libraryFileId = created.data.documentId;
+      }
+
       const minutes = Number(timeLimit);
       await apiPost(`/api/courses/${courseId}/items`, {
         lessonId,
-        itemType: source,
-        libraryFileId: source === "file" ? selected?.documentId : undefined,
+        // A link is stored as a library file, so it is placed as one.
+        itemType: source === "link" ? "file" : source,
+        libraryFileId: source === "file" || source === "link" ? libraryFileId : undefined,
         assessmentId: source === "assessment" ? selectedAssessment?.documentId : undefined,
+        textBody: source === "text" ? textBody.trim() : undefined,
         title: title.trim() || null,
         description: description.trim() || null,
         // A free preview is a teaser to look at, never a graded attempt — so it
-        // is not offered for an assessment at all.
-        freePreview: source === "file" ? freePreview : false,
+        // is offered for everything except an assessment.
+        freePreview: source === "assessment" ? false : freePreview,
         isHidden,
         scheduledDate: scheduledDate || null,
         ...(source === "assessment"
@@ -173,11 +255,14 @@ export function AddItemForm({
 
       <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto px-4 py-5 sm:px-6 lg:grid-cols-2 lg:gap-x-8">
         <div className="space-y-3">
-          <div className="flex items-center gap-1 rounded-lg border border-border p-1">
+          {/* Four across would crowd this column, so a 2x2 grid rather than a row. */}
+          <div className="grid grid-cols-2 gap-1 rounded-lg border border-border p-1">
             {(
               [
                 ["file", "Content library", FileStack],
                 ["assessment", "Assessments", ListChecks],
+                ["text", "Write a reading", Text],
+                ["link", "Paste a link", LinkIcon],
               ] as const
             ).map(([value, label, Icon]) => (
               <button
@@ -185,7 +270,7 @@ export function AddItemForm({
                 type="button"
                 onClick={() => switchSource(value)}
                 className={cn(
-                  "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  "flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                   source === value
                     ? "bg-primary text-primary-foreground"
                     : "text-text-subtle hover:bg-accent hover:text-foreground",
@@ -197,6 +282,20 @@ export function AddItemForm({
             ))}
           </div>
 
+          {source === "text" && (
+            <TextEditor
+              value={textBody}
+              onChange={setTextBody}
+              previewing={previewing}
+              onTogglePreview={() => setPreviewing((open) => !open)}
+            />
+          )}
+
+          {source === "link" && (
+            <LinkEditor value={linkUrl} onChange={setLinkUrl} media={linkMedia} />
+          )}
+
+          {usesPicker && (
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-text-subtle" />
             <Input
@@ -206,7 +305,9 @@ export function AddItemForm({
               className="h-9 pl-8"
             />
           </div>
+          )}
 
+          {usesPicker && (
           <div className="max-h-100 overflow-y-auto rounded-lg border border-border">
             {source === "assessment" ? (
               <AssessmentPicker
@@ -265,6 +366,7 @@ export function AddItemForm({
               </ul>
             )}
           </div>
+          )}
         </div>
 
         <div className="space-y-4">
@@ -278,8 +380,8 @@ export function AddItemForm({
           >
             <Input
               value={title}
-              disabled={!chosen}
-              placeholder={chosenTitle ?? `Pick ${source === "file" ? "a file" : "an assessment"} first`}
+              disabled={!ready}
+              placeholder={chosenTitle ?? TITLE_PLACEHOLDER[source]}
               onChange={(event) => setTitle(event.target.value)}
             />
           </Field>
@@ -287,21 +389,21 @@ export function AddItemForm({
           <Field label="Description" hint="Shown under the title, in this lesson only.">
             <Textarea
               value={description}
-              disabled={!chosen}
+              disabled={!ready}
               rows={3}
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
 
           <div className="divide-y divide-border/50 rounded-lg border border-border">
-            {/* Free preview is offered for files only. A preview is something
-                to look at; a graded attempt by a stranger is not a preview. */}
-            {source === "file" && (
+            {/* Everything but an assessment. A preview is something to look at;
+                a graded attempt by a stranger is not a preview. */}
+            {source !== "assessment" && (
               <ToggleRow
                 label="Free preview"
                 hint="Anyone can open it, enrolled or not."
                 checked={freePreview}
-                disabled={!chosen || isHidden}
+                disabled={!ready || isHidden}
                 onChange={setFreePreview}
               />
             )}
@@ -309,7 +411,7 @@ export function AddItemForm({
               label="Hidden"
               hint="Staff only. Learners never see it."
               checked={isHidden}
-              disabled={!chosen || freePreview}
+              disabled={!ready || freePreview}
               onChange={setIsHidden}
             />
           </div>
@@ -321,14 +423,14 @@ export function AddItemForm({
             <Input
               type="datetime-local"
               value={scheduledDate}
-              disabled={!chosen}
+              disabled={!ready}
               onChange={(event) => setScheduledDate(event.target.value)}
             />
           </Field>
 
           {source === "assessment" && (
             <AssessmentPlacementFields
-              disabled={!chosen}
+              disabled={!ready}
               mode={mode}
               onMode={setMode}
               timeLimit={timeLimit}
@@ -352,7 +454,7 @@ export function AddItemForm({
         <Button variant="outline" size="sm" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
-        <Button size="sm" disabled={!chosen || saving} onClick={() => void place()}>
+        <Button size="sm" disabled={!ready || saving} onClick={() => void place()}>
           {saving ? "Adding…" : "Add to lesson"}
         </Button>
       </div>
@@ -646,6 +748,110 @@ function AssessmentPlacementFields({
           the answer key only after everyone has finished.
         </p>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Writing a reading.
+ *
+ * Markdown, with a preview toggle rather than a side-by-side pane — this column
+ * is already narrow, and splitting it again leaves two unusable halves. The
+ * preview renders through the same `renderMarkdown` the lesson does, so what an
+ * author checks here is exactly what a learner gets.
+ */
+function TextEditor({
+  value,
+  onChange,
+  previewing,
+  onTogglePreview,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  previewing: boolean;
+  onTogglePreview: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-text-subtle">
+          Markdown: <code className="font-mono">**bold**</code>,{" "}
+          <code className="font-mono"># heading</code>,{" "}
+          <code className="font-mono">- list</code>,{" "}
+          <code className="font-mono">[link](url)</code>
+        </p>
+        <Button variant="ghost" size="sm" onClick={onTogglePreview} disabled={!value.trim()}>
+          {previewing ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {previewing ? "Write" : "Preview"}
+        </Button>
+      </div>
+
+      {previewing ? (
+        <div className="max-h-100 min-h-60 overflow-y-auto rounded-lg border border-border px-4 py-3">
+          {renderMarkdown(value)}
+        </div>
+      ) : (
+        <Textarea
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          rows={16}
+          placeholder={"# Week 1\n\nRead **chapter 3** before the session.\n\n- Vectors\n- Matrices"}
+          className="min-h-60 font-mono text-sm"
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Pasting a link.
+ *
+ * The classification is shown back as soon as the URL parses, because "this
+ * will embed as a video" and "this will be a link that opens elsewhere" are
+ * very different lessons and the difference is invisible in the URL itself.
+ */
+function LinkEditor({
+  value,
+  onChange,
+  media,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  media: ExternalMedia | null;
+}) {
+  const typed = value.trim().length > 0;
+
+  return (
+    <div className="space-y-2">
+      <Input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="https://www.youtube.com/watch?v=…"
+        inputMode="url"
+      />
+
+      {media ? (
+        <p className="flex items-start gap-1.5 text-xs text-status-success-foreground">
+          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {media.kind === "youtube" || media.kind === "vimeo"
+              ? `Plays in the lesson, embedded from ${media.host}.`
+              : media.kind === "media"
+                ? "Plays in the lesson, straight from that address."
+                : `Shown as a link that opens ${media.host} in a new tab.`}
+          </span>
+        </p>
+      ) : typed ? (
+        <p className="flex items-start gap-1.5 text-xs text-status-warning-foreground">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>That needs to be a full address starting with http:// or https://</span>
+        </p>
+      ) : (
+        <p className="text-xs text-text-subtle">
+          A YouTube or Vimeo video, a direct media file, or any page. It joins the content
+          library, so you can place the same link in other lessons.
+        </p>
+      )}
     </div>
   );
 }

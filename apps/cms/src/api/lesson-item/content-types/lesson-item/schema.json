@@ -5,7 +5,7 @@
     "singularName": "lesson-item",
     "pluralName": "lesson-items",
     "displayName": "Lesson Item",
-    "description": "A PLACEMENT of a library file or an assessment into a lesson — not content itself. The content is platform-owned and reusable; editing it updates every placement."
+    "description": "A lesson's content, one row per piece. `file` and `assessment` are PLACEMENTS of a reusable, platform-owned thing — editing that thing updates every placement. `text` is the exception: its body is written here, for this lesson, because a written passage belongs to the lesson it was written for rather than to a shared library."
   },
   "options": {
     "draftAndPublish": false
@@ -13,7 +13,7 @@
   "attributes": {
     "itemType": {
       "type": "enumeration",
-      "enum": ["file", "assessment"],
+      "enum": ["file", "assessment", "text"],
       "required": true
     },
     "title": {
@@ -22,6 +22,10 @@
     },
     "description": {
       "type": "text"
+    },
+    "textBody": {
+      "type": "richtext",
+      "description": "The written lesson, for `text` items only. Markdown, rendered to React elements by the web app — never to an HTML string, so what an author types can never become markup."
     },
     "thumbnail": {
       "type": "media",

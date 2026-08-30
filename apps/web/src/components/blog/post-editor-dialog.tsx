@@ -263,14 +263,14 @@ export function PostEditorDialog({
               <Field
                 label="Body"
                 htmlFor="post-body"
-                hint={`About ${readingMinutes} minute${readingMinutes === 1 ? "" : "s"} to read.`}
+                hint={`Markdown. About ${readingMinutes} minute${readingMinutes === 1 ? "" : "s"} to read.`}
               >
                 <Textarea
                   id="post-body"
                   value={draft.body}
                   rows={14}
                   onChange={(event) => patch({ body: event.target.value })}
-                  placeholder="Write the post here. Markdown is preserved as typed."
+                  placeholder={"# A heading\n\nWrite the post here. **Bold**, *italic*, - lists and [links](https://…) all render."}
                   className="font-mono text-sm"
                 />
               </Field>
