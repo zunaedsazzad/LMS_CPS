@@ -6,7 +6,7 @@ import { SITE } from "@/lib/site";
 import { formatCount } from "@/lib/utils";
 
 const POINTS = [
-  "Structured lessons that keep learners moving in the right order",
+  "Structured tracks from first program to contest-level algorithms",
   "Quizzes and assignments graded where the learning happens",
   "Progress you can see, per student and per course",
 ];
@@ -62,9 +62,10 @@ export function AboutSection({ studentCount }: { studentCount: number }) {
               Everything a course needs, in one place
             </h2>
             <p className="text-[16px] leading-[26px] text-text-subtle lg:max-w-[520px]">
-              Build a curriculum from a library you upload once and reuse everywhere. Set
-              quizzes and assignments where the lesson sits. Watch each learner move through
-              it — and step in before they fall behind.
+              Programming, algorithms and systems, taught by people who compete and ship.
+              Build a curriculum from a library you upload once and reuse everywhere, set
+              problems where the lesson sits, and watch each learner move through it — and
+              step in before they fall behind.
             </p>
 
             <div className="flex flex-col gap-4">

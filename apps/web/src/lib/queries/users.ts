@@ -17,7 +17,9 @@ import type { PlatformUser } from "@/lib/types";
 const pool = new Pool({
   connectionString: env.DATABASE_URL,
   ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
-  max: 5,
+  // Deliberately small — see the note on the pool in `lib/auth.ts`. The session
+  // pooler's connection budget is shared with Better Auth and with Strapi.
+  max: 2,
 });
 
 interface UserRow {
@@ -27,6 +29,10 @@ interface UserRow {
   image: string | null;
   role: string | null;
   createdAt: Date;
+  bio?: string | null;
+  qualifications?: string | null;
+  skills?: string | null;
+  socialLinks?: string | null;
 }
 
 function toUser(row: UserRow): PlatformUser {
@@ -37,8 +43,17 @@ function toUser(row: UserRow): PlatformUser {
     image: row.image,
     role: row.role ?? "student",
     createdAt: row.createdAt.toISOString(),
+    bio: row.bio ?? null,
+    // Raw column text. Parsing belongs to `lib/instructor-profile.ts`, which is
+    // the one place that decides what is safe to render.
+    qualifications: row.qualifications ?? null,
+    skills: row.skills ?? null,
+    socialLinks: row.socialLinks ?? null,
   };
 }
+
+/** Every column a profile surface may read. Never `email` for a public one. */
+const PROFILE_COLUMNS = `id, name, email, image, role, "createdAt", bio, qualifications, skills, "socialLinks"`;
 
 export interface ListUsersOptions {
   search?: string | null;
@@ -97,7 +112,7 @@ export async function listUsers({
 
 export async function getUserById(id: string): Promise<PlatformUser | null> {
   const result = await pool.query<UserRow>(
-    `select id, name, email, image, role, "createdAt" from "user" where id = $1`,
+    `select ${PROFILE_COLUMNS} from "user" where id = $1`,
     [id],
   );
   const row = result.rows[0];
@@ -132,10 +147,47 @@ export async function listUsersByIds(ids: string[]): Promise<PlatformUser[]> {
   return result.rows.map(toUser);
 }
 
-/** Every user holding a role, for staff pickers. */
+/**
+ * Updates the caller's OWN profile columns.
+ *
+ * ⚠️ The column list is a fixed allowlist built here, never keys taken from a
+ * request body — `role` is the obvious one that must never be settable this
+ * way, and an `Object.keys(body)` loop would make it settable the moment
+ * somebody added it to the form.
+ */
+const EDITABLE_PROFILE_COLUMNS = [
+  "name",
+  "bio",
+  "image",
+  "qualifications",
+  "skills",
+  "socialLinks",
+] as const;
+
+export async function updateOwnProfile(
+  id: string,
+  values: Record<string, string | null>,
+): Promise<PlatformUser | null> {
+  const columns = EDITABLE_PROFILE_COLUMNS.filter((column) => column in values);
+  if (columns.length === 0) return getUserById(id);
+
+  // Quoted because `socialLinks` is camelCase; bound because the values are
+  // author text.
+  const assignments = columns.map((column, index) => `"${column}" = $${index + 2}`);
+  const result = await pool.query<UserRow>(
+    `update "user" set ${assignments.join(", ")}, "updatedAt" = now()
+      where id = $1
+      returning ${PROFILE_COLUMNS}`,
+    [id, ...columns.map((column) => values[column] ?? null)],
+  );
+  const row = result.rows[0];
+  return row ? toUser(row) : null;
+}
+
+/** Every user holding a role, for staff pickers and the public directory. */
 export async function listUsersByRole(role: UserRole): Promise<PlatformUser[]> {
   const result = await pool.query<UserRow>(
-    `select id, name, email, image, role, "createdAt"
+    `select ${PROFILE_COLUMNS}
        from "user" where role = $1 order by name nulls last, email`,
     [role],
   );

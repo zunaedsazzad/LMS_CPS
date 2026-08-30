@@ -9,9 +9,10 @@
 
 export const SITE = {
   name: "LMS CPS",
-  tagline: "Access quality lessons to transform the way you think, work, and succeed.",
+  tagline:
+    "Computer science taught properly — from your first program to the ICPC world finals.",
   email: "hello@lmscps.example",
-  telephone: "+1 (555) 010-0199",
+  telephone: "+880 1700-000000",
 } as const;
 
 export interface NavLink {
@@ -22,6 +23,7 @@ export interface NavLink {
 export const MAIN_NAV: NavLink[] = [
   { label: "Home", href: "/" },
   { label: "Courses", href: "/courses" },
+  { label: "Instructors", href: "/instructors" },
   { label: "Blog", href: "/blog" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },

@@ -15,7 +15,14 @@ import { env } from "@/lib/env";
 const pool = new Pool({
   connectionString: env.DATABASE_URL,
   ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
-  max: 10,
+  /*
+   * Small on purpose. Supabase's session pooler allows a fixed number of client
+   * connections for the WHOLE project (15 on the default plan), and this app
+   * opens two pools of its own beside Strapi's. A generous `max` here is not
+   * headroom, it is a claim on a budget the CMS also needs — and the loser does
+   * not slow down, it fails to boot with `EMAXCONNSESSION`.
+   */
+  max: 3,
 });
 
 /**
@@ -59,6 +66,21 @@ export const authOptions = {
        * `npm run auth:migrate` after, or sign-up fails at the INSERT.
        */
       bio: { type: "string", required: false, input: true },
+      /*
+       * The public instructor profile, as three JSON-in-text columns.
+       *
+       * Text rather than Better Auth's `string[]`, which maps to a JSON column
+       * but only carries flat strings — a skill is a name *and* a proficiency,
+       * a social link a platform *and* a URL, and flattening either into
+       * `"Python:expert"` would make the separator part of the schema.
+       *
+       * ⚠️ Every read and write goes through `lib/instructor-profile.ts`. These
+       * end up on a page anyone can open, so nothing reaches an `href` without
+       * passing its protocol guard.
+       */
+      qualifications: { type: "string", required: false, input: false },
+      skills: { type: "string", required: false, input: false },
+      socialLinks: { type: "string", required: false, input: false },
     },
   },
 

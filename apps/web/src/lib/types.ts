@@ -324,8 +324,18 @@ export type {
 export interface PlatformUser {
   id: string;
   name: string | null;
+  /** ⚠️ Never serialise this into a public page. See `queries/instructors.ts`. */
   email: string;
   image: string | null;
   role: string;
   createdAt: string;
+  bio: string | null;
+  /*
+   * The instructor profile columns, as the raw JSON text the database holds.
+   * Parsed by `lib/instructor-profile.ts` — the one place that decides what is
+   * safe to put on a page, including which URLs may reach an `href`.
+   */
+  qualifications: string | null;
+  skills: string | null;
+  socialLinks: string | null;
 }

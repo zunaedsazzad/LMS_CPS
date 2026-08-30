@@ -23,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { CoverField } from "@/components/ui/cover-field";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { ApiClientError, apiGet, apiPatch } from "@/lib/api-client";
@@ -336,6 +337,14 @@ function BasicsTab({
           />
         </div>
       </Field>
+
+      <CoverField
+        url={draft.coverUrl}
+        hint="Shown on the catalogue card and at the top of the course page. Landscape works best."
+        onChange={(image) =>
+          onPatch({ coverId: image?.id ?? null, coverUrl: image?.url ?? null })
+        }
+      />
 
       <Field label="Description">
         <Textarea

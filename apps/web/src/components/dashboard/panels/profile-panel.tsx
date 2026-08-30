@@ -5,14 +5,33 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 
 import type { DashboardViewer } from "@/components/dashboard/dashboard-shell";
+import {
+  ProfileEditor,
+  type EditableProfile,
+} from "@/components/dashboard/panels/profile-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { apiGet } from "@/lib/api-client";
 import { signOut } from "@/lib/auth-client";
+import { useAsyncData } from "@/lib/hooks";
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/permissions";
 
 export function ProfilePanel({ viewer }: { viewer: DashboardViewer }) {
   const router = useRouter();
   const [signingOut, setSigningOut] = React.useState(false);
+  const [saved, setSaved] = React.useState<EditableProfile | null>(null);
+
+  /*
+   * Fetched rather than taken from `viewer`, which carries only what the
+   * dashboard shell needs — no bio, no qualifications, no links.
+   */
+  const { data } = useAsyncData(
+    "own-profile",
+    () => apiGet<{ data: EditableProfile }>("/api/profile"),
+    "Could not load your profile.",
+  );
+
+  const profile = saved ?? data?.data ?? null;
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -34,6 +53,22 @@ export function ProfilePanel({ viewer }: { viewer: DashboardViewer }) {
           <p className="mt-0.5 truncate text-sm text-text-subtle">{viewer.email}</p>
         </div>
       </div>
+
+      {profile && (
+        <ProfileEditor
+          // Keyed on the loaded row so the form seeds once the fetch lands
+          // rather than mounting empty and being synced by an effect.
+          key={profile.name ?? "profile"}
+          profile={profile}
+          isInstructor={viewer.role === "instructor"}
+          onSaved={(next) => {
+            setSaved(next);
+            // The shell's header reads the session, so a renamed user needs the
+            // server components re-rendered to catch up.
+            router.refresh();
+          }}
+        />
+      )}
 
       <dl className="divide-y divide-border rounded-lg border border-border bg-card">
         <Row icon={User} label="Name" value={viewer.name ?? "Not set"} />

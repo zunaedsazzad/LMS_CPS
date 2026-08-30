@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { CoverField } from "@/components/ui/cover-field";
 import { ApiClientError, apiGet, apiPatch, apiPost, queryString } from "@/lib/api-client";
 import {
   BLOG_STATUSES,
@@ -46,6 +47,8 @@ export interface EditablePost {
   seoTitle: string | null;
   seoDescription: string | null;
   category: { documentId: string } | null;
+  coverId: number | null;
+  coverUrl: string | null;
 }
 
 type Tab = "write" | "publish" | "seo";
@@ -149,6 +152,7 @@ export function PostEditorDialog({
         seoTitle: draft.seoTitle.trim() || null,
         seoDescription: draft.seoDescription.trim() || null,
         categoryId: draft.categoryId || null,
+        coverId: draft.coverId,
       };
 
       if (post) await apiPatch(`/api/blog-posts/${post.documentId}`, payload);
@@ -245,6 +249,16 @@ export function PostEditorDialog({
                   </span>
                 </div>
               </Field>
+
+              <CoverField
+                label="Cover image"
+                aspect="aspect-2/1"
+                hint="Shown on the archive card and above the article. Wide crops work best."
+                url={draft.coverUrl}
+                onChange={(image) =>
+                  patch({ coverId: image?.id ?? null, coverUrl: image?.url ?? null })
+                }
+              />
 
               <Field
                 label="Excerpt"
@@ -462,6 +476,11 @@ function seedDraft(post: EditablePost | null) {
     seoTitle: post?.seoTitle ?? "",
     seoDescription: post?.seoDescription ?? "",
     categoryId: post?.category?.documentId ?? "",
+    // Uploaded on pick rather than on save, so the draft carries an id that
+    // already exists in the media library. `null` means "no cover", and saving
+    // it is how an existing one is removed.
+    coverId: post?.coverId ?? null,
+    coverUrl: post?.coverUrl ?? null,
   };
 }
 

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "auth:migrate": "tsx scripts/migrate.ts",
     "set-role": "tsx scripts/set-role.ts",
+    "seed:users": "tsx scripts/seed-users.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts"
   },

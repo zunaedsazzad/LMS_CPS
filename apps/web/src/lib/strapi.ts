@@ -18,6 +18,21 @@ export interface StrapiResponse<T> {
   };
 }
 
+/**
+ * How long any single CMS call may take before it is abandoned.
+ *
+ * ⚠️ Without this, `fetch` waits forever. A CMS that is merely *slow* — a
+ * missing index, a saturated connection pool, a query that grew with the data —
+ * then holds the Next.js request open until the browser or the platform gives
+ * up, and what the user sees is a bare "request timed out" with nothing in any
+ * log to explain it. Failing at a known boundary turns that into a 502 and a
+ * line naming the path.
+ *
+ * Generous on purpose: this is a backstop for something being wrong, not a
+ * performance budget.
+ */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export class StrapiError extends Error {
   constructor(
     readonly status: number,
@@ -92,12 +107,26 @@ export async function strapiFetch<T>(
     if (token) requestHeaders.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...init,
-    headers: requestHeaders,
-    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      cache: "no-store",
+      // `AbortSignal.timeout` rather than a manual controller and `setTimeout`:
+      // it needs no clearing, so it cannot leak a timer on the success path.
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...init,
+      headers: requestHeaders,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+    });
+  } catch (error) {
+    // A timeout and a refused connection are the same thing to a caller — the
+    // CMS did not answer — so both surface as one error naming the path.
+    const reason =
+      error instanceof Error && error.name === "TimeoutError"
+        ? `did not respond within ${REQUEST_TIMEOUT_MS / 1000}s`
+        : `is unreachable (${error instanceof Error ? error.message : String(error)})`;
+    throw new StrapiError(504, url.pathname, `The content service ${reason}.`);
+  }
 
   if (!response.ok) {
     throw new StrapiError(response.status, url.pathname, await response.text());

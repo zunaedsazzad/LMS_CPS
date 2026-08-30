@@ -16,6 +16,14 @@ export interface CourseFormDraft {
   label: string;
   slug: string;
   description: string;
+  /*
+   * The cover is held as an already-uploaded id plus its URL, because the file
+   * reaches storage when it is picked rather than when the form is saved — see
+   * `components/ui/cover-field.tsx`. `null` is a value the form can hold and
+   * send: it is how an existing cover is removed.
+   */
+  coverId: number | null;
+  coverUrl: string | null;
   subject: string[];
   level: string;
   topics: string[];
@@ -43,6 +51,8 @@ export function createEmptyDraft(type: CourseType): CourseFormDraft {
     label: "",
     slug: "",
     description: "",
+    coverId: null,
+    coverUrl: null,
     subject: [],
     level: "",
     topics: [],
@@ -161,6 +171,8 @@ export interface EditableCourse {
   label: string | null;
   slug: string;
   description: string | null;
+  coverId: number | null;
+  coverUrl: string | null;
   subject: string[];
   level: string | null;
   topics: string[];
@@ -206,6 +218,8 @@ export function courseToDraft(course: EditableCourse): CourseFormDraft {
     label: course.label ?? "",
     slug: course.slug,
     description: course.description ?? "",
+    coverId: course.coverId,
+    coverUrl: course.coverUrl,
     subject: [...course.subject],
     level: course.level ?? "",
     topics: [...course.topics],
@@ -241,6 +255,9 @@ export function draftToPayload(draft: CourseFormDraft) {
     label: draft.type === "batch" ? draft.label.trim() : "",
     slug: draft.slug.trim(),
     description: draft.description.trim() || null,
+    // Always sent, including as `null`. The editor's draft was seeded from the
+    // saved course, so "unchanged" and "explicitly cleared" are both faithful.
+    coverId: draft.coverId,
     privacy: draft.privacy,
     level: draft.level.trim(),
     subject: draft.subject,

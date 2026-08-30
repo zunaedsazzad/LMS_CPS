@@ -66,6 +66,19 @@ interface CreateCourseBody {
   enrollmentEndDate?: unknown;
   accessAfterEnd?: unknown;
   progressStyle?: unknown;
+  coverId?: unknown;
+}
+
+/**
+ * The media id an upload returned, or null.
+ *
+ * ⚠️ Only the id crosses this boundary — never a URL. Storing an
+ * author-supplied address in a media relation would put an arbitrary origin on
+ * every card that renders the course; an id can only ever name something
+ * already in our own media library.
+ */
+function readCoverId(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
 }
 
 function readStringArray(value: unknown, max: number): string[] {
@@ -165,6 +178,7 @@ export async function POST(request: NextRequest) {
             enrollmentEndDate,
             accessAfterEnd: body.accessAfterEnd !== false,
             progressStyle: body.progressStyle === "sequential" ? "sequential" : "flexible",
+            cover: readCoverId(body.coverId),
           },
         },
       },

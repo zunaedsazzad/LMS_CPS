@@ -32,6 +32,11 @@ const PUBLIC_ACTIONS = [
   // use — a filter that can only offer what is already on screen cannot broaden
   // a search.
   'api::blog-category.blog-category.find',
+  // The public instructor directory. Aggregates over public, non-archived
+  // courses only — the `course-staff` and `course-enrollment` tables it reads
+  // stay closed, which is exactly why this endpoint has to exist.
+  'api::instructor-directory.instructor-directory.directory',
+  'api::instructor-directory.instructor-directory.profile',
 ];
 
 async function grantPublicCatalogueAccess(strapi: Core.Strapi) {

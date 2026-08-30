@@ -14,6 +14,24 @@ interface Faq {
 
 const FAQS: Faq[] = [
   {
+    id: "prerequisites",
+    question: "I have never programmed before. Where do I start?",
+    answer:
+      "C Programming Fundamentals or Python for Programmers — either is a genuine first course and neither assumes anything beyond comfort with a terminal. Take Data Structures & Algorithms next; every other track on the platform assumes it. The contest courses, the DP masterclass and the graph course all expect it explicitly, and arriving without it means spending the first fortnight catching up rather than learning.",
+  },
+  {
+    id: "batches",
+    question: "What is the difference between a course and a batch?",
+    answer:
+      "A course is self-paced: enrol whenever there are seats and work through it in your own time. A batch runs to a calendar with a fixed cohort — the ICPC bootcamp and the full-stack track are both batches, because a weekly contest and a shared code review only work when the same people show up every week. Batches have hard place limits and an enrolment window that closes.",
+  },
+  {
+    id: "icpc",
+    question: "Do I need contest experience for the ICPC bootcamp?",
+    answer:
+      "Some, yes. The bootcamp assumes the algorithms and trains everything around them — team roles, problem triage, upsolving discipline and the reference sheet you carry in. You should have finished Data Structures & Algorithms and at least one of the DP or graphs courses. You do not need a team; say so when you enrol and we will place you in one.",
+  },
+  {
     id: "roles",
     question: "Who can do what on the platform?",
     answer:

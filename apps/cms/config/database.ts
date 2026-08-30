@@ -65,7 +65,7 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Database 
         password: env('DATABASE_PASSWORD', 'strapi'),
         ssl,
       },
-      pool: { min: env.int('DATABASE_POOL_MIN', 2), max: env.int('DATABASE_POOL_MAX', 10) },
+      pool: { min: env.int('DATABASE_POOL_MIN', 0), max: env.int('DATABASE_POOL_MAX', 4) },
     },
     postgres: {
       client: 'postgres',
@@ -78,7 +78,22 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Database 
         ssl,
         schema: env('DATABASE_SCHEMA', 'public'),
       },
-      pool: { min: env.int('DATABASE_POOL_MIN', 2), max: env.int('DATABASE_POOL_MAX', 10) },
+      /*
+       * Small on purpose, and `min: 0` on purpose.
+       *
+       * Supabase's SESSION pooler allows a fixed number of client connections
+       * for the WHOLE project — 15 on the default plan — and in session mode
+       * each client pins a server connection for as long as it is attached.
+       * The budget is therefore shared with everything else that talks to this
+       * database: the Next.js app's two pools, `psql`, the seed script, a
+       * second checkout. Strapi's usual max of 10 claims two thirds of it on
+       * its own, and the app that loses the race does not degrade — it fails to
+       * boot with `EMAXCONNSESSION` and no clue as to who took the slots.
+       *
+       * `min: 0` matters as much as the max: a floor of 2 holds two slots for
+       * the process's whole life even while it serves nothing.
+       */
+      pool: { min: env.int('DATABASE_POOL_MIN', 0), max: env.int('DATABASE_POOL_MAX', 4) },
     },
     sqlite: {
       client: 'sqlite',

@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { ApiError, badRequest, forbidden, notFound, requireViewer, respond } from "@/lib/api";
 import { canCreateCourse } from "@/lib/permissions";
 import { resolveCoursePermissions } from "@/lib/queries/course-permissions";
-import { strapiFetch, type StrapiResponse } from "@/lib/strapi";
+import { mediaUrl, strapiFetch, type StrapiResponse } from "@/lib/strapi";
 import type { CourseType } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
@@ -51,8 +51,14 @@ export async function GET(
         progressStyle: "flexible" | "sequential";
         privacy: "public" | "private";
         archivedAt: string | null;
+        cover: { id: number; url: string } | null;
       }>
-    >(`/courses/${courseId}`);
+    >(`/courses/${courseId}`, {
+      // The editor needs the numeric id to send back, and the URL to show what
+      // is currently set. `fields` is deliberately not narrowed here — the
+      // editor loads the whole record.
+      query: { "populate[cover][fields][0]": "url" },
+    });
 
     const course = response.data;
     if (!course) throw notFound("Course not found.");
@@ -65,6 +71,10 @@ export async function GET(
         topics: course.topics ?? [],
         learningOutcomes: course.learningOutcomes ?? [],
         prerequisites: course.prerequisites ?? [],
+        coverId: course.cover?.id ?? null,
+        // Absolutised: Strapi serves a host-relative path for local storage,
+        // and the dashboard is on a different origin in development.
+        coverUrl: mediaUrl(course.cover?.url),
       },
     };
   });
@@ -89,6 +99,7 @@ interface PatchBody {
   accessAfterEnd?: unknown;
   progressStyle?: unknown;
   archivedAt?: unknown;
+  coverId?: unknown;
 }
 
 function readStringArray(value: unknown, max: number): string[] | undefined {
@@ -187,6 +198,18 @@ export async function PATCH(
     ] as const) {
       const value = readDate(body[key]);
       if (value !== undefined) data[key] = value;
+    }
+
+    /*
+     * Three-way, like the dates: a number sets the cover, `null` clears it, and
+     * an absent key leaves it alone. Collapsing the last two would make every
+     * partial save from a form that does not carry the field wipe the image.
+     *
+     * Only an id is accepted — never a URL. See the note in `POST /api/courses`.
+     */
+    if (body.coverId === null) data.cover = null;
+    else if (typeof body.coverId === "number" && Number.isInteger(body.coverId) && body.coverId > 0) {
+      data.cover = body.coverId;
     }
 
     const start = (data.startDate ?? permissions.course?.startDate) as string | null;

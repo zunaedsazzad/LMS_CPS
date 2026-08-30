@@ -1,6 +1,7 @@
 "use client";
 
-import { GraduationCap, Users } from "lucide-react";
+import { ChevronRight, GraduationCap, Users } from "lucide-react";
+import Link from "next/link";
 
 import type { DetailViewer } from "@/components/courses/course-detail-view";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,10 +44,16 @@ export function InstructorsTab({
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">
             {instructors.map((instructor) => (
-              <li
-                key={instructor.grantId}
-                className="flex items-center gap-3 rounded-xl border border-border bg-secondary/40 p-4"
-              >
+              <li key={instructor.grantId}>
+                {/*
+                 * Through to the public profile. The page 404s for anyone who
+                 * is not a listed instructor, so a stale grant here cannot
+                 * become a working link to a profile that should not exist.
+                 */}
+                <Link
+                  href={`/instructors/${instructor.userId}`}
+                  className="group flex items-center gap-3 rounded-xl border border-border bg-secondary/40 p-4 transition-colors hover:border-border-strong hover:bg-secondary/70"
+                >
                 {instructor.image ? (
                   // eslint-disable-next-line @next/next/no-img-element -- arbitrary avatar hosts.
                   <img
@@ -72,6 +79,8 @@ export function InstructorsTab({
                     <p className="truncate text-sm text-muted-foreground">{instructor.email}</p>
                   )}
                 </div>
+                <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                </Link>
               </li>
             ))}
           </ul>

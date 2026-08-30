@@ -30,6 +30,12 @@ export interface BlogPost extends BlogPostCard {
   seoTitle: string | null;
   seoDescription: string | null;
   authorUserId: string | null;
+  /*
+   * The media id, for the editor only — a public card needs the URL and nothing
+   * else, so this is not on `BlogPostCard`. Sending it back is how a save keeps
+   * an unchanged cover attached.
+   */
+  coverId: number | null;
 }
 
 interface RawCategory {
@@ -54,7 +60,7 @@ interface RawPost {
   seoTitle?: string | null;
   seoDescription?: string | null;
   authorUserId?: string | null;
-  cover: { url: string } | null;
+  cover: { id: number; url: string } | null;
   category: RawCategory | null;
 }
 
@@ -93,6 +99,7 @@ function toPost(post: RawPost): BlogPost {
     seoTitle: post.seoTitle ?? null,
     seoDescription: post.seoDescription ?? null,
     authorUserId: post.authorUserId ?? null,
+    coverId: post.cover?.id ?? null,
   };
 }
 
